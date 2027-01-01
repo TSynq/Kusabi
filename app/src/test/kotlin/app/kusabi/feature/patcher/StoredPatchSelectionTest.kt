@@ -1,21 +1,29 @@
 package app.kusabi.feature.patcher
 
-import app.kusabi.feature.patcher.data.disabledPatchNames
-import app.kusabi.feature.patcher.data.selectedFromDisabledNames
+import app.kusabi.feature.patcher.data.nonDefaultPatchNames
+import app.kusabi.feature.patcher.data.selectedFromNonDefaultNames
 import app.kusabi.feature.patcher.domain.LinePatch
 import app.kusabi.feature.patcher.domain.LinePatch.HIDE_CHAT_LIST_ADS
+import app.kusabi.feature.patcher.domain.LinePatch.LEGACY_HOME
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class StoredPatchSelectionTest {
     @Test
-    fun `only known disabled names turn patches off`() {
+    fun `new installs select every patch except Legacy Home`() {
+        val defaults = LinePatch.entries.toSet() - LEGACY_HOME
+        assertEquals(defaults, selectedFromNonDefaultNames(emptySet()))
+        assertEquals(defaults, selectedFromNonDefaultNames(setOf("REMOVED_PATCH")))
+        assertEquals(emptySet(), nonDefaultPatchNames(defaults))
+    }
+
+    @Test
+    fun `stored choices toggle patches relative to their defaults`() {
         val all = LinePatch.entries.toSet()
-        assertEquals(all, selectedFromDisabledNames(emptySet()))
-        assertEquals(all, selectedFromDisabledNames(setOf("REMOVED_PATCH")))
+        assertEquals(all - LEGACY_HOME - HIDE_CHAT_LIST_ADS, selectedFromNonDefaultNames(setOf(HIDE_CHAT_LIST_ADS.name)))
         val selected = all - HIDE_CHAT_LIST_ADS
-        assertEquals(selected, selectedFromDisabledNames(setOf(HIDE_CHAT_LIST_ADS.name, "REMOVED_PATCH")))
-        assertEquals(setOf(HIDE_CHAT_LIST_ADS.name), disabledPatchNames(selected))
-        assertEquals(emptySet(), disabledPatchNames(all))
+        val names = nonDefaultPatchNames(selected)
+        assertEquals(setOf(LEGACY_HOME.name, HIDE_CHAT_LIST_ADS.name), names)
+        assertEquals(selected, selectedFromNonDefaultNames(names))
     }
 }

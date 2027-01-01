@@ -9,6 +9,7 @@ import app.kusabi.patches.line.ads.hideOpenChatAdsPatch
 import app.kusabi.patches.line.ads.hidePremiumPromotionsPatch
 import app.kusabi.patches.line.ads.hideWalletAdsPatch
 import app.kusabi.patches.line.privacy.openLinksInBrowserPatch
+import app.kusabi.patches.line.privacy.removeLinkTrackingPatch
 import app.kusabi.patches.line.privacy.stopUsageTrackingPatch
 import app.kusabi.patches.line.screen.hideAiButtonsPatch
 import app.kusabi.patches.line.screen.hideAiTalkSuggestionsPatch
@@ -16,6 +17,12 @@ import app.kusabi.patches.line.screen.hideMiniAppTabPatch
 import app.kusabi.patches.line.screen.hideNewsTabPatch
 import app.kusabi.patches.line.screen.hideShoppingTabPatch
 import app.kusabi.patches.line.screen.hideTabLabelsPatch
+import app.kusabi.patches.line.screen.hideHomeServicesPatch
+import app.kusabi.patches.line.screen.hideHomeRecommendationsPatch
+import app.kusabi.patches.line.screen.hideHomeBirthdaysPatch
+import app.kusabi.patches.line.screen.legacyHomePatch
+import app.kusabi.patches.line.screen.hideRecommendedAccountsPatch
+import app.kusabi.patches.line.screen.hideSearchPromotionsPatch
 import app.kusabi.patches.line.screen.hideWalletTabPatch
 import app.morphe.patcher.Patcher
 import app.morphe.patcher.PatcherConfig
@@ -47,9 +54,16 @@ class ApplyPatchesTest {
         hideShoppingTabPatch,
         hideMiniAppTabPatch,
         hideTabLabelsPatch,
+        hideHomeServicesPatch,
+        hideHomeRecommendationsPatch,
+        hideHomeBirthdaysPatch,
+        legacyHomePatch,
+        hideRecommendedAccountsPatch,
+        hideSearchPromotionsPatch,
         hideAiButtonsPatch,
         hideAiTalkSuggestionsPatch,
         openLinksInBrowserPatch,
+        removeLinkTrackingPatch,
         stopUsageTrackingPatch,
     )
 
@@ -93,6 +107,24 @@ class ApplyPatchesTest {
     fun `HIDE_TAB_LABELS`() = applyPatches(hideTabLabelsPatch)
 
     @Test
+    fun `HIDE_HOME_SERVICES`() = applyPatches(hideHomeServicesPatch)
+
+    @Test
+    fun `HIDE_HOME_RECOMMENDATIONS`() = applyPatches(hideHomeRecommendationsPatch)
+
+    @Test
+    fun `HIDE_HOME_BIRTHDAYS`() = applyPatches(hideHomeBirthdaysPatch)
+
+    @Test
+    fun `LEGACY_HOME`() = applyPatches(legacyHomePatch)
+
+    @Test
+    fun `HIDE_RECOMMENDED_ACCOUNTS`() = applyPatches(hideRecommendedAccountsPatch)
+
+    @Test
+    fun `HIDE_SEARCH_PROMOTIONS`() = applyPatches(hideSearchPromotionsPatch)
+
+    @Test
     fun `HIDE_AI_BUTTONS`() = applyPatches(hideAiButtonsPatch)
 
     @Test
@@ -100,6 +132,9 @@ class ApplyPatchesTest {
 
     @Test
     fun `OPEN_LINKS_IN_BROWSER`() = applyPatches(openLinksInBrowserPatch)
+
+    @Test
+    fun `REMOVE_LINK_TRACKING`() = applyPatches(removeLinkTrackingPatch)
 
     @Test
     fun `STOP_USAGE_TRACKING`() = applyPatches(stopUsageTrackingPatch)

@@ -19,18 +19,18 @@ import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
-private const val URI = "Landroid/net/Uri;"
+internal const val URI = "Landroid/net/Uri;"
 private const val EXTERNAL = "EXTERNAL_WITHOUT_CUSTOMTABS"
 private const val IN_APP = "IN_APP_BROWSER_OR_EXTERNAL_APP"
 private const val OPEN_IN_APP = "openInAppBrowser"
 private const val SHOULD_OPEN_EXTERNALLY = "kusabiShouldOpenExternally"
 
-private val lineDomains = listOf(
+internal val lineDomains = listOf(
     "line.me", "lin.ee", "line-apps.com", "line-scdn.net", "line.biz", "line.naver.jp", "linecorp.com", "lycorp.co.jp",
 )
 
 /** Chooses the browser mode and builds the OpenUriActivity intent. */
-private object BrowserIntent : Fingerprint(
+internal object BrowserIntent : Fingerprint(
     returnType = "Landroid/content/Intent;",
     isStatic = true,
     strings = listOf(OPEN_IN_APP),
@@ -92,18 +92,7 @@ val openLinksInBrowserPatch = patch(
                 sget-object v1, Ljava/util/Locale;->ROOT:Ljava/util/Locale;
                 invoke-virtual {v0, v1}, Ljava/lang/String;->toLowerCase(Ljava/util/Locale;)Ljava/lang/String;
                 move-result-object v0
-                ${lineDomains.joinToString("\n") { domain ->
-                    """
-                        const-string v1, "$domain"
-                        invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-                        move-result v1
-                        if-nez v1, :keep
-                        const-string v1, ".$domain"
-                        invoke-virtual {v0, v1}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
-                        move-result v1
-                        if-nez v1, :keep
-                    """.trimIndent()
-                }}
+                ${branchIfHostMatches(lineDomains, "keep")}
                 const/4 v0, 0x1
                 return v0
                 :keep
@@ -127,3 +116,17 @@ val openLinksInBrowserPatch = patch(
         )
     }
 }
+
+internal fun branchIfHostMatches(domains: List<String>, label: String): String =
+    domains.joinToString("\n") { domain ->
+        """
+            const-string v1, "$domain"
+            invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v1
+            if-nez v1, :$label
+            const-string v1, ".$domain"
+            invoke-virtual {v0, v1}, Ljava/lang/String;->endsWith(Ljava/lang/String;)Z
+            move-result v1
+            if-nez v1, :$label
+        """.trimIndent()
+    }

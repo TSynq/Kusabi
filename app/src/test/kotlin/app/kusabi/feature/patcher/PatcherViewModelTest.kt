@@ -40,9 +40,9 @@ import kotlinx.coroutines.test.setMain
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PatcherViewModelTest {
-    private val allPatches = LinePatch.entries.toSet()
-    private var savedSelection = allPatches
-    private var copySelection = allPatches
+    private val defaultPatches = LinePatch.entries.filter { it.onByDefault }.toSet()
+    private var savedSelection = defaultPatches
+    private var copySelection = defaultPatches
     private var installed: TargetApp = TargetApp.Patchable("1")
     private var patched = false
     private var installAllowed = true
@@ -335,15 +335,15 @@ class PatcherViewModelTest {
     @Test
     fun `all patches start selected and toggles are saved and passed to create`() {
         viewModel.onIntent(PatcherIntent.Refresh)
-        assertEquals(allPatches, state.selectedPatches)
+        assertEquals(defaultPatches, state.selectedPatches)
         viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
-        assertEquals(allPatches - HIDE_CHAT_LIST_ADS, state.selectedPatches)
+        assertEquals(defaultPatches - HIDE_CHAT_LIST_ADS, state.selectedPatches)
         assertEquals(state.selectedPatches, savedSelection)
 
         viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
-        assertEquals(allPatches, savedSelection)
+        assertEquals(defaultPatches, savedSelection)
         viewModel.onIntent(PatcherIntent.Patch)
-        assertEquals(allPatches, receivedSelection)
+        assertEquals(defaultPatches, receivedSelection)
     }
 
     @Test
@@ -391,14 +391,14 @@ class PatcherViewModelTest {
         try {
             assertFalse(state.canTogglePatches)
             viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
-            assertEquals(allPatches, state.selectedPatches)
+            assertEquals(defaultPatches, state.selectedPatches)
         } finally {
             gate.complete(Unit)
         }
 
         assertFalse(state.canTogglePatches)
         viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
-        assertEquals(allPatches, savedSelection)
+        assertEquals(defaultPatches, savedSelection)
         viewModel.onIntent(PatcherIntent.CancelUnsupportedVersion)
         assertTrue(state.canTogglePatches)
     }

@@ -1,6 +1,6 @@
 package app.kusabi.feature.patcher.domain
 
-enum class LinePatch {
+enum class LinePatch(val onByDefault: Boolean = true) {
     HIDE_CHAT_LIST_ADS,
     HIDE_HOME_ADS,
     HIDE_CHAT_ROOM_ADS,
@@ -14,9 +14,16 @@ enum class LinePatch {
     HIDE_SHOPPING_TAB,
     HIDE_MINI_APP_TAB,
     HIDE_TAB_LABELS,
+    HIDE_HOME_SERVICES,
+    HIDE_HOME_RECOMMENDATIONS,
+    HIDE_HOME_BIRTHDAYS,
+    LEGACY_HOME(onByDefault = false),
+    HIDE_RECOMMENDED_ACCOUNTS,
+    HIDE_SEARCH_PROMOTIONS,
     HIDE_AI_BUTTONS,
     HIDE_AI_TALK_SUGGESTIONS,
     OPEN_LINKS_IN_BROWSER,
+    REMOVE_LINK_TRACKING,
     STOP_USAGE_TRACKING,
 }
 

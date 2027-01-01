@@ -94,9 +94,16 @@ private fun PatchRow(patch: LinePatch, checked: Boolean, enabled: Boolean, onTog
         LinePatch.HIDE_SHOPPING_TAB -> R.string.patch_shopping_tab to null
         LinePatch.HIDE_MINI_APP_TAB -> R.string.patch_mini_app_tab to null
         LinePatch.HIDE_TAB_LABELS -> R.string.patch_tab_labels to null
+        LinePatch.HIDE_HOME_SERVICES -> R.string.patch_home_services to null
+        LinePatch.HIDE_HOME_RECOMMENDATIONS -> R.string.patch_home_recommendations to R.string.patch_home_recommendations_note
+        LinePatch.HIDE_HOME_BIRTHDAYS -> R.string.patch_home_birthdays to null
+        LinePatch.LEGACY_HOME -> R.string.patch_legacy_home to R.string.patch_legacy_home_note
+        LinePatch.HIDE_RECOMMENDED_ACCOUNTS -> R.string.patch_recommended_accounts to R.string.patch_recommended_accounts_note
+        LinePatch.HIDE_SEARCH_PROMOTIONS -> R.string.patch_search_promotions to R.string.patch_search_promotions_note
         LinePatch.HIDE_AI_BUTTONS -> R.string.patch_ai_buttons to R.string.patch_ai_buttons_note
         LinePatch.HIDE_AI_TALK_SUGGESTIONS -> R.string.patch_ai_talk_suggestions to null
         LinePatch.OPEN_LINKS_IN_BROWSER -> R.string.patch_open_links_in_browser to R.string.patch_open_links_in_browser_note
+        LinePatch.REMOVE_LINK_TRACKING -> R.string.patch_link_tracking to R.string.patch_link_tracking_note
         LinePatch.STOP_USAGE_TRACKING -> R.string.patch_stop_usage_tracking to R.string.patch_stop_usage_tracking_note
     }
     CheckboxRow(stringResource(title), checked, enabled, onToggle) {
