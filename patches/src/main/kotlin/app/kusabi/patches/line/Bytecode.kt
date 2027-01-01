@@ -8,6 +8,7 @@ import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
@@ -33,6 +34,12 @@ internal fun <T> Iterable<T>.requireSingle(description: String, predicate: (T) -
 
 internal fun List<Instruction>.keyIndex(key: String): Int =
     indices.requireSingle("string load for $key") { this[it].reference<StringReference>()?.string == key }
+
+internal fun Instruction.isGoto() = opcode == Opcode.GOTO || opcode == Opcode.GOTO_16 || opcode == Opcode.GOTO_32
+
+internal fun Instruction.branchTargetIndex(): Int =
+    (this as? BuilderOffsetInstruction)?.target?.location?.index
+        ?: throw PatchException("Missing target for $opcode")
 
 internal fun configParser(vararg keys: String) = Fingerprint(
     isStatic = true,

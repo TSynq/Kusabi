@@ -54,7 +54,7 @@
     <string name="patch_stop_usage_tracking_note">一部の記録は送られることがあります</string>
     <string name="patch_read_without_receipts">既読を付けずに読む</string>
     <string name="patch_keep_unsent_messages">取り消されたメッセージを残す</string>
-    <string name="patch_regular_chats_note">オープンチャットは対象外です</string>
+    <string name="patch_read_without_receipts_note">トークを長押しして「既読にする」を選ぶと既読が付きます</string>
     <string name="select_patch_required">パッチを1つ以上選んでください。</string>
     <string name="patch">パッチを当てる</string>
     <string name="patch_file">LINEのファイルを選ぶ</string>
