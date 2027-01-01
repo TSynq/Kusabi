@@ -1,10 +1,10 @@
 package app.kusabi.feature.patcher
 
-import app.kusabi.R
 import app.kusabi.feature.patcher.domain.InvalidSigningKeyBackup
 import app.kusabi.feature.patcher.domain.LinePatch
 import app.kusabi.feature.patcher.domain.LinePatch.HIDE_CHAT_LIST_ADS
 import app.kusabi.feature.patcher.domain.PatchSelectionRepository
+import app.kusabi.feature.patcher.domain.PatchProgress
 import app.kusabi.feature.patcher.domain.PatchStep
 import app.kusabi.feature.patcher.domain.PatchedAppRepository
 import app.kusabi.feature.patcher.domain.RejectedPatchFile
@@ -17,11 +17,9 @@ import app.kusabi.feature.patcher.presentation.PatcherIntent
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Action
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Failure
 import app.kusabi.feature.patcher.presentation.PatcherUiState.SigningKeyAction
-import app.kusabi.feature.patcher.presentation.PatcherUiState.Step
 import app.kusabi.feature.patcher.presentation.PatcherUiState.VersionWarning
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Work
 import app.kusabi.feature.patcher.presentation.PatcherViewModel
-import app.kusabi.feature.patcher.presentation.headline
 import java.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -50,6 +48,7 @@ class PatcherViewModelTest {
     private var receivedSelection: Set<LinePatch>? = null
     private val createAgreements = mutableListOf<Boolean>()
     private var workOnCreate: Work? = null
+    private lateinit var reportProgress: (PatchProgress) -> Unit
     private var creationGate: CompletableDeferred<Unit>? = null
     private var installationGate: CompletableDeferred<Unit>? = null
     private var discardCalls = 0
@@ -74,12 +73,13 @@ class PatcherViewModelTest {
                     selectedPatches: Set<LinePatch>,
                     fileUri: String?,
                     allowUnsupportedVersion: Boolean,
-                    onStep: (PatchStep) -> Unit,
+                    onProgress: (PatchProgress) -> Unit,
                 ) {
                     receivedUri = fileUri
                     receivedSelection = selectedPatches
                     createAgreements += allowUnsupportedVersion
                     workOnCreate = state.work
+                    reportProgress = onProgress
                     creationGate?.await()
                     failure?.let {
                         if (it !is UnsupportedPatchVersion || !allowUnsupportedVersion) throw it
@@ -132,15 +132,6 @@ class PatcherViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
-
-    @Test
-    fun `signing key work keeps the normal patch headline`() {
-        viewModel.onIntent(PatcherIntent.Refresh)
-        val ready = state.copy(isPatchedReady = true, canInstall = true)
-        assertEquals(R.string.step_uninstall, ready.copy(work = Work.BACKING_UP_KEY).headline())
-        assertEquals(R.string.step_uninstall, ready.copy(work = Work.RESTORING_KEY).headline())
-        assertEquals(R.string.headline_copying, ready.copy(work = Work.PATCHING).headline())
-    }
 
     @Test
     fun `signing key option follows key presence and modal state`() {
@@ -252,14 +243,20 @@ class PatcherViewModelTest {
         viewModel.onIntent(PatcherIntent.Refresh)
         assertEquals(Action.PATCH, state.action)
         assertTrue(state.canChooseFile)
-        assertEquals(Step.COPY, state.currentStep)
 
         viewModel.onIntent(PatcherIntent.Patch)
         assertEquals(listOf(false), createAgreements)
         assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
+        assertTrue(state.uninstallWarningOpen)
         assertFalse(state.canChooseFile)
-        assertEquals(Step.UNINSTALL, state.currentStep)
-        assertTrue(state.isStepDone(Step.COPY))
+
+        viewModel.onIntent(PatcherIntent.CloseUninstallWarning)
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertFalse(state.uninstallWarningOpen)
+        assertTrue(state.isPatchedReady)
+
+        viewModel.onIntent(PatcherIntent.OpenUninstallWarning)
+        assertTrue(state.uninstallWarningOpen)
 
         // Ignored while the original is installed
         viewModel.onIntent(PatcherIntent.Install)
@@ -268,13 +265,62 @@ class PatcherViewModelTest {
         installed = TargetApp.NotInstalled
         viewModel.onIntent(PatcherIntent.Refresh)
         assertEquals(Action.INSTALL, state.action)
-        assertEquals(Step.INSTALL, state.currentStep)
+        assertFalse(state.uninstallWarningOpen)
 
         viewModel.onIntent(PatcherIntent.Install)
         assertEquals(TargetApp.Updatable("1"), state.target)
         assertNull(state.action)
-        assertNull(state.currentStep)
-        assertTrue(Step.entries.all(state::isStepDone))
+    }
+
+    @Test
+    fun `creation reports advance progress and the next work resets the patch count`() {
+        savedSelection = setOf(HIDE_CHAT_LIST_ADS, LinePatch.HIDE_HOME_ADS)
+        val gate = CompletableDeferred<Unit>()
+        creationGate = gate
+        viewModel.onIntent(PatcherIntent.Refresh)
+        viewModel.onIntent(PatcherIntent.PatchFile("content://downloads/line"))
+
+        assertEquals(Work.CHECKING_FILE, state.work)
+        assertEquals(0, state.donePatches)
+        assertEquals(0f..0.05f, state.progress)
+        assertFalse(state.uninstallWarningOpen)
+        var previousLimit = 0.05f
+        fun report(step: PatchStep, work: Work, donePatches: Int) {
+            reportProgress(PatchProgress(step, donePatches))
+            assertEquals(work, state.work)
+            assertEquals(donePatches, state.donePatches)
+            val progress = requireNotNull(state.progress)
+            assertTrue(progress.start >= previousLimit)
+            assertTrue(progress.endInclusive in progress.start..1f)
+            assertFalse(state.uninstallWarningOpen)
+            previousLimit = progress.endInclusive
+        }
+        try {
+            report(PatchStep.PATCHING, Work.PATCHING, 0)
+            report(PatchStep.PATCHING, Work.PATCHING, 1)
+            report(PatchStep.PATCHING, Work.PATCHING, 2)
+            report(PatchStep.WRITING, Work.WRITING, 2)
+            report(PatchStep.SIGNING, Work.SIGNING, 2)
+        } finally {
+            gate.complete(Unit)
+        }
+        assertNull(state.progress)
+        assertTrue(state.uninstallWarningOpen)
+
+        viewModel.onIntent(PatcherIntent.CloseUninstallWarning)
+        hasSigningKey = true
+        viewModel.onIntent(PatcherIntent.Refresh)
+        val keyGate = CompletableDeferred<Unit>()
+        signingKeyGate = keyGate
+        viewModel.onIntent(PatcherIntent.BackUpSigningKey("content://save"))
+        try {
+            assertEquals(Work.BACKING_UP_KEY, state.work)
+            assertEquals(0, state.donePatches)
+            assertNull(state.progress)
+        } finally {
+            keyGate.complete(Unit)
+        }
+        assertFalse(state.uninstallWarningOpen)
     }
 
     @Test
@@ -299,6 +345,7 @@ class PatcherViewModelTest {
         viewModel.onIntent(PatcherIntent.Refresh)
         assertEquals(copySelection, state.selectedPatches)
         assertFalse(state.canTogglePatches)
+        assertFalse(state.uninstallWarningOpen)
         viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
         assertEquals(copySelection, state.selectedPatches)
         assertTrue(savedSelection.isEmpty())
@@ -413,8 +460,6 @@ class PatcherViewModelTest {
         installed = TargetApp.NotInstalled
         viewModel.onIntent(PatcherIntent.Refresh)
         assertTrue(state.canChooseFile)
-        assertEquals(Step.COPY, state.currentStep)
-        assertTrue(state.isStepDone(Step.UNINSTALL))
 
         viewModel.onIntent(PatcherIntent.PatchFile("content://downloads/line"))
         assertEquals(Action.INSTALL, state.action)
@@ -496,8 +541,6 @@ class PatcherViewModelTest {
         viewModel.onIntent(PatcherIntent.Refresh)
         assertNull(state.action)
         assertTrue(state.canChooseFile)
-        assertEquals(Step.COPY, state.currentStep)
-        assertTrue(Step.entries.none(state::isStepDone))
         viewModel.onIntent(PatcherIntent.Patch)
         assertTrue(createAgreements.isEmpty())
 
@@ -506,30 +549,20 @@ class PatcherViewModelTest {
         assertEquals(uri, receivedUri)
         assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
         assertFalse(state.canChooseFile)
-        assertEquals(Step.UNINSTALL, state.currentStep)
-        assertTrue(state.isStepDone(Step.COPY))
-        assertFalse(state.isStepDone(Step.UNINSTALL))
-        assertFalse(state.isStepDone(Step.INSTALL))
     }
 
     @Test
-    fun `updatable LINE is finished and a new copy can install directly after permission`() {
+    fun `updatable LINE can install a new copy directly after permission`() {
         installed = TargetApp.Updatable("1")
         installAllowed = false
         viewModel.onIntent(PatcherIntent.Refresh)
         assertNull(state.action)
         assertTrue(state.canChooseFile)
-        assertNull(state.currentStep)
-        assertTrue(Step.entries.all(state::isStepDone))
         viewModel.onIntent(PatcherIntent.Patch)
         assertTrue(createAgreements.isEmpty())
 
         viewModel.onIntent(PatcherIntent.PatchFile("content://downloads/line"))
         assertEquals(Action.ALLOW_INSTALL, state.action)
-        assertEquals(Step.INSTALL, state.currentStep)
-        assertTrue(state.isStepDone(Step.COPY))
-        assertTrue(state.isStepDone(Step.UNINSTALL))
-        assertFalse(state.isStepDone(Step.INSTALL))
         assertFalse(state.canChooseFile)
 
         installAllowed = true
@@ -537,8 +570,6 @@ class PatcherViewModelTest {
         assertEquals(Action.INSTALL, state.action)
         viewModel.onIntent(PatcherIntent.Install)
         assertNull(state.action)
-        assertNull(state.currentStep)
-        assertTrue(Step.entries.all(state::isStepDone))
     }
 
     @Test

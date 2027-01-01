@@ -1,6 +1,8 @@
 package app.kusabi.feature.patcher.domain
 
-enum class PatchStep { PATCHING, SIGNING }
+enum class PatchStep { PATCHING, WRITING, SIGNING }
+
+data class PatchProgress(val step: PatchStep, val donePatches: Int)
 
 class RejectedPatchFile(val reason: Reason, cause: Throwable? = null) : Exception(cause) {
     enum class Reason {
@@ -23,7 +25,7 @@ interface PatchedAppRepository {
         selectedPatches: Set<LinePatch>,
         fileUri: String? = null,
         allowUnsupportedVersion: Boolean = false,
-        onStep: (PatchStep) -> Unit,
+        onProgress: (PatchProgress) -> Unit,
     )
 
     /** Installs the patched copy, and deletes it afterwards. False if the user cancelled. */

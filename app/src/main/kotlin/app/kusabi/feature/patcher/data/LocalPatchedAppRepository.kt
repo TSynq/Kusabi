@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import app.kusabi.feature.patcher.domain.LinePatch
+import app.kusabi.feature.patcher.domain.PatchProgress
 import app.kusabi.feature.patcher.domain.PatchStep
 import app.kusabi.feature.patcher.domain.PatchedAppRepository
 import app.kusabi.feature.patcher.domain.RejectedPatchFile
@@ -101,7 +102,7 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
         selectedPatches: Set<LinePatch>,
         fileUri: String?,
         allowUnsupportedVersion: Boolean,
-        onStep: (PatchStep) -> Unit,
+        onProgress: (PatchProgress) -> Unit,
     ) {
         require(selectedPatches.isNotEmpty())
         creation.withLock {
@@ -114,7 +115,7 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
                         DownloadedPatchSource(context, inputCache, signingKey).read(fileUri, allowUnsupportedVersion)
                     }
                 }
-                patch(input, selectedPatches, onStep)
+                patch(input, selectedPatches, onProgress)
             } finally {
                 if (fileUri != null) withContext(Dispatchers.IO + NonCancellable) {
                     inputCache.deleteRecursively()
@@ -137,21 +138,28 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
     private suspend fun patch(
         input: PatchInput,
         selectedPatches: Set<LinePatch>,
-        onStep: (PatchStep) -> Unit,
+        onProgress: (PatchProgress) -> Unit,
     ) = withContext(Dispatchers.Default) {
+        onProgress(PatchProgress(PatchStep.PATCHING, 0))
         unfinished.deleteRecursively()
         if (!unfinished.mkdirs()) throw IOException("Cannot create $unfinished")
         try {
-            onStep(PatchStep.PATCHING)
+            val selected = selectedPatches.map { it.morphePatch() }.toSet()
+            val remaining = selected.toMutableSet()
+            fun report(step: PatchStep) = onProgress(PatchProgress(step, selected.size - remaining.size))
             val patchedBase = patcherFiles.resolveSibling("patched-base.apk")
             try {
                 Patcher(PatcherConfig(input.base, patcherFiles)).use { patcher ->
-                    patcher += selectedPatches.map { it.morphePatch() }.toSet()
-                    patcher().collect { result -> result.exception?.let { throw it } }
+                    patcher += selected
+                    patcher().collect { result ->
+                        result.exception?.let { throw it }
+                        if (remaining.remove(result.patch)) report(PatchStep.PATCHING)
+                    }
+                    report(PatchStep.WRITING)
                     patcher.writeApk(patchedBase)
                 }
 
-                onStep(PatchStep.SIGNING)
+                report(PatchStep.SIGNING)
                 // Android only installs the files together if all of them have the same signature.
                 sign(patchedBase, input.base.name)
             } finally {

@@ -8,14 +8,18 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -23,7 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -40,11 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -53,16 +52,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.kusabi.R
 import app.kusabi.feature.patcher.domain.TargetApp
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Action
-import app.kusabi.feature.patcher.presentation.PatcherUiState.Failure
-import app.kusabi.feature.patcher.presentation.PatcherUiState.Work
 
 @Composable
 fun PatcherScreen(viewModel: PatcherViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var confirmUninstall by rememberSaveable { mutableStateOf(false) }
+    var patchListOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
-    val patchScroll = rememberScrollState()
+    val homeScroll = rememberScrollState()
+    val patchListScroll = rememberScrollState()
     val settingsScroll = rememberScrollState()
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.onIntent(PatcherIntent.PatchFile(it.toString())) }
@@ -94,29 +92,44 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
-    LaunchedEffect(state.action, state.target != null) {
-        if (state.target != null && state.action != Action.UNINSTALL_ORIGINAL) confirmUninstall = false
+    val work = state.work?.takeUnless { it.isKeyWork }
+    val uninstallOpen = state.uninstallWarningOpen && state.action == Action.UNINSTALL_ORIGINAL
+    val showTabs = work == null && !uninstallOpen && !patchListOpen
+    LaunchedEffect(uninstallOpen) {
+        if (uninstallOpen) {
+            settingsOpen = false
+            patchListOpen = false
+        }
     }
-    BackHandler(enabled = settingsOpen) { settingsOpen = false }
+    val closeUninstall = { viewModel.onIntent(PatcherIntent.CloseUninstallWarning) }
+    BackHandler(enabled = work == null && (uninstallOpen || patchListOpen || settingsOpen)) {
+        when {
+            uninstallOpen -> closeUninstall()
+            patchListOpen -> patchListOpen = false
+            else -> settingsOpen = false
+        }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            NavigationBar(
-                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-            ) {
-                NavigationBarItem(
-                    selected = !settingsOpen,
-                    onClick = { settingsOpen = false },
-                    icon = { Icon(painterResource(R.drawable.ic_patch), contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_patch)) },
-                )
-                NavigationBarItem(
-                    selected = settingsOpen,
-                    onClick = { settingsOpen = true },
-                    icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_settings)) },
-                )
+            if (showTabs) {
+                NavigationBar(
+                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                ) {
+                    NavigationBarItem(
+                        selected = !settingsOpen,
+                        onClick = { settingsOpen = false },
+                        icon = { Icon(painterResource(R.drawable.ic_patch), contentDescription = null) },
+                        label = { Text(stringResource(R.string.tab_patch)) },
+                    )
+                    NavigationBarItem(
+                        selected = settingsOpen,
+                        onClick = { settingsOpen = true },
+                        icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
+                        label = { Text(stringResource(R.string.tab_settings)) },
+                    )
+                }
             }
         },
     ) { padding ->
@@ -124,44 +137,42 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 560.dp)
-                    .fillMaxWidth()
-                    .verticalScroll(if (settingsOpen) settingsScroll else patchScroll)
-                    .padding(horizontal = 16.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                val error = state.error
-                val signingKeyError = error == Failure.InvalidBackup || error == Failure.SigningKey
-                if (settingsOpen) {
-                    PatcherHeadline(R.string.tab_settings)
-                    if (error != null && signingKeyError) PatcherError(error)
-                    SigningKeyCard(
-                        state,
-                        onSave = { backupCreator.launch("kusabi-signing-key.keystore") },
-                        onRestore = { backupPicker.launch(arrayOf("*/*")) },
-                    )
-                } else {
-                    KusabiHeader()
-                    PatcherHeadline(state.headline())
-                    LineCard(state.target)
-                    if (error != null && !signingKeyError) PatcherError(error)
-                    PatchesCard(state) { viewModel.onIntent(PatcherIntent.TogglePatch(it)) }
-                    PatchSteps(state)
-                    PatcherActions(
-                        state = state,
-                        onPatch = { viewModel.onIntent(PatcherIntent.Patch) },
-                        onChooseFile = { filePicker.launch(arrayOf("*/*")) },
-                        onInstall = { viewModel.onIntent(PatcherIntent.Install) },
-                        onAllowInstall = {
-                            val packageUri = "package:${context.packageName}".toUri()
-                            context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri))
-                        },
-                        onUninstall = { confirmUninstall = true },
-                        onDiscard = { viewModel.onIntent(PatcherIntent.RequestDiscard) },
-                    )
-                }
+            when {
+                work != null -> WorkScreen(state, work)
+                uninstallOpen -> UninstallWarningScreen(
+                    onUninstall = {
+                        if (viewModel.uiState.value.action == Action.UNINSTALL_ORIGINAL) {
+                            context.startActivity(Intent(Intent.ACTION_DELETE, "package:jp.naver.line.android".toUri()))
+                        }
+                    },
+                    onCancel = closeUninstall,
+                )
+                patchListOpen -> PatchListScreen(
+                    state,
+                    patchListScroll,
+                    onBack = { patchListOpen = false },
+                    onToggle = { viewModel.onIntent(PatcherIntent.TogglePatch(it)) },
+                )
+                settingsOpen -> SettingsScreen(
+                    state,
+                    settingsScroll,
+                    onSave = { backupCreator.launch("kusabi-signing-key.keystore") },
+                    onRestore = { backupPicker.launch(arrayOf("*/*")) },
+                )
+                else -> HomeScreen(
+                    state = state,
+                    scroll = homeScroll,
+                    onOpenPatches = { patchListOpen = true },
+                    onPatch = { viewModel.onIntent(PatcherIntent.Patch) },
+                    onChooseFile = { filePicker.launch(arrayOf("*/*")) },
+                    onInstall = { viewModel.onIntent(PatcherIntent.Install) },
+                    onAllowInstall = {
+                        val packageUri = "package:${context.packageName}".toUri()
+                        context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri))
+                    },
+                    onUninstall = { viewModel.onIntent(PatcherIntent.OpenUninstallWarning) },
+                    onDiscard = { viewModel.onIntent(PatcherIntent.RequestDiscard) },
+                )
             }
         }
     }
@@ -175,21 +186,6 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
             confirm = R.string.unsupported_version_confirm,
             onConfirm = { viewModel.onIntent(PatcherIntent.ConfirmUnsupportedVersion) },
             onDismiss = { viewModel.onIntent(PatcherIntent.CancelUnsupportedVersion) },
-        )
-    }
-    if (confirmUninstall && state.action == Action.UNINSTALL_ORIGINAL && !state.showDiscardConfirmation) {
-        PatcherDialog(
-            title = R.string.uninstall_confirm_title,
-            text = stringResource(R.string.uninstall_confirm_text),
-            confirm = R.string.uninstall_confirm,
-            destructive = true,
-            onConfirm = {
-                confirmUninstall = false
-                if (viewModel.uiState.value.action == Action.UNINSTALL_ORIGINAL) {
-                    context.startActivity(Intent(Intent.ACTION_DELETE, "package:jp.naver.line.android".toUri()))
-                }
-            },
-            onDismiss = { confirmUninstall = false },
         )
     }
     if (state.showDiscardConfirmation) {
@@ -208,35 +204,20 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
 }
 
 @Composable
-private fun PatcherHeadline(label: Int) {
-    Text(
-        text = stringResource(label),
-        modifier = Modifier.semantics {
-            heading()
-            liveRegion = LiveRegionMode.Polite
-        },
-        style = MaterialTheme.typography.headlineLarge,
-        fontWeight = FontWeight.Bold,
-    )
-}
-
-internal fun PatcherUiState.headline(): Int {
-    val state = when (work) {
-        Work.BACKING_UP_KEY, Work.RESTORING_KEY -> copy(work = null)
-        else -> this
-    }
-    return when {
-        state.target == null -> R.string.target_checking
-        state.isFinished -> R.string.headline_done
-        state.work != null -> when (state.work) {
-            Work.INSTALLING -> R.string.headline_installing
-            Work.DISCARDING -> R.string.headline_discarding
-            else -> R.string.headline_copying
+internal fun PatcherPage(
+    scroll: ScrollState,
+    modifier: Modifier = Modifier,
+    arrangement: Arrangement.Vertical = Arrangement.Top,
+    content: @Composable ColumnScope.(viewportHeight: Dp) -> Unit,
+) {
+    BoxWithConstraints(modifier.widthIn(max = 560.dp).fillMaxSize()) {
+        val viewportHeight = maxHeight
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(scroll)
+                .heightIn(min = viewportHeight).padding(horizontal = 16.dp, vertical = 20.dp),
+            verticalArrangement = arrangement,
+        ) {
+            content(viewportHeight)
         }
-        state.action == Action.ALLOW_INSTALL -> R.string.headline_permission
-        state.action == Action.UNINSTALL_ORIGINAL -> R.string.step_uninstall
-        state.action == Action.INSTALL -> R.string.headline_install
-        state.target == TargetApp.NotInstalled -> R.string.headline_choose_file
-        else -> R.string.step_copy
     }
 }

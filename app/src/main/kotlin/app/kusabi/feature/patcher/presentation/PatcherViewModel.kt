@@ -30,17 +30,22 @@ data class PatcherUiState(
     val isPatchedReady: Boolean = false,
     val canInstall: Boolean = false,
     val work: Work? = null,
+    val donePatches: Int = 0,
     val error: Failure? = null,
     val versionWarning: VersionWarning? = null,
     val showDiscardConfirmation: Boolean = false,
+    val uninstallWarningOpen: Boolean = false,
     val hasSigningKey: Boolean = false,
     val signingKeySuccess: SigningKeyAction? = null,
 ) {
-    enum class Work { CHECKING_FILE, PATCHING, SIGNING, INSTALLING, DISCARDING, BACKING_UP_KEY, RESTORING_KEY }
+    enum class Work {
+        CHECKING_FILE, PATCHING, WRITING, SIGNING, INSTALLING, DISCARDING, BACKING_UP_KEY, RESTORING_KEY;
+
+        val isKeyWork: Boolean
+            get() = this == BACKING_UP_KEY || this == RESTORING_KEY
+    }
 
     enum class SigningKeyAction { SAVE, RESTORE }
-
-    enum class Step { COPY, UNINSTALL, INSTALL }
 
     data class VersionWarning(val version: String, val fileUri: String? = null)
 
@@ -76,9 +81,6 @@ data class PatcherUiState(
     val skipsUninstall: Boolean
         get() = target == TargetApp.NotInstalled || target is TargetApp.Updatable
 
-    val isFinished: Boolean
-        get() = target is TargetApp.Updatable && !isPatchedReady && work == null
-
     val action: Action?
         get() = when {
             work != null || versionWarning != null || target == null -> null
@@ -93,19 +95,23 @@ data class PatcherUiState(
     val canDiscard: Boolean
         get() = action == Action.ALLOW_INSTALL || action == Action.UNINSTALL_ORIGINAL || action == Action.INSTALL
 
-    val currentStep: Step?
-        get() = when {
-            target == null || isFinished -> null
-            !isPatchedReady -> Step.COPY
-            skipsUninstall -> Step.INSTALL
-            else -> Step.UNINSTALL
+    /**
+     * From what is reached to where the next report is expected. The shares follow measured times:
+     * reading LINE before the first patch takes about half of the whole work.
+     */
+    val progress: ClosedFloatingPointRange<Float>?
+        get() = when (work) {
+            Work.CHECKING_FILE -> 0f..0.05f
+            Work.PATCHING -> if (donePatches == 0) {
+                0.05f..0.45f
+            } else {
+                val reached = 0.45f + 0.10f * donePatches / selectedPatches.size.coerceAtLeast(1)
+                reached..reached
+            }
+            Work.WRITING -> 0.57f..0.77f
+            Work.SIGNING -> 0.79f..0.98f
+            else -> null
         }
-
-    fun isStepDone(step: Step): Boolean = when (step) {
-        Step.COPY -> isPatchedReady || isFinished
-        Step.UNINSTALL -> skipsUninstall
-        Step.INSTALL -> isFinished
-    }
 }
 
 sealed interface PatcherIntent {
@@ -118,6 +124,8 @@ sealed interface PatcherIntent {
     data object ConfirmUnsupportedVersion : PatcherIntent
     data object CancelUnsupportedVersion : PatcherIntent
     data object Install : PatcherIntent
+    data object OpenUninstallWarning : PatcherIntent
+    data object CloseUninstallWarning : PatcherIntent
     data object RequestDiscard : PatcherIntent
     data object CancelDiscard : PatcherIntent
     data object ConfirmDiscard : PatcherIntent
@@ -184,6 +192,10 @@ class PatcherViewModel(
             ) {
                 work(PatcherUiState.Work.INSTALLING) { patchedApps.install() }
             }
+            PatcherIntent.OpenUninstallWarning -> _uiState.update {
+                it.copy(uninstallWarningOpen = it.action == PatcherUiState.Action.UNINSTALL_ORIGINAL)
+            }
+            PatcherIntent.CloseUninstallWarning -> _uiState.update { it.copy(uninstallWarningOpen = false) }
             PatcherIntent.RequestDiscard -> if (_uiState.value.canDiscard) {
                 _uiState.update { it.copy(showDiscardConfirmation = true) }
             }
@@ -220,12 +232,13 @@ class PatcherViewModel(
             if (uri == null) PatcherUiState.Work.PATCHING else PatcherUiState.Work.CHECKING_FILE,
             fileUri = uri,
         ) {
-            patchedApps.create(selected, uri, allowUnsupportedVersion) { step ->
-                val work = when (step) {
+            patchedApps.create(selected, uri, allowUnsupportedVersion) { progress ->
+                val work = when (progress.step) {
                     PatchStep.PATCHING -> PatcherUiState.Work.PATCHING
+                    PatchStep.WRITING -> PatcherUiState.Work.WRITING
                     PatchStep.SIGNING -> PatcherUiState.Work.SIGNING
                 }
-                _uiState.update { it.copy(work = work) }
+                _uiState.update { it.copy(work = work, donePatches = progress.donePatches) }
             }
         }
     }
@@ -246,7 +259,11 @@ class PatcherViewModel(
                 target = target, isPatchedReady = isPatchedReady, canInstall = canInstall, versionWarning = warning,
                 selectedPatches = selectedPatches, hasSigningKey = hasSigningKey,
             )
-            refreshed.copy(showDiscardConfirmation = refreshed.showDiscardConfirmation && refreshed.canDiscard)
+            refreshed.copy(
+                showDiscardConfirmation = refreshed.showDiscardConfirmation && refreshed.canDiscard,
+                uninstallWarningOpen = refreshed.uninstallWarningOpen &&
+                    refreshed.action == PatcherUiState.Action.UNINSTALL_ORIGINAL,
+            )
         }
     }
 
@@ -258,7 +275,10 @@ class PatcherViewModel(
     ) {
         refreshJob?.cancel()
         _uiState.update {
-            it.copy(work = first, error = null, versionWarning = null, showDiscardConfirmation = false, signingKeySuccess = null)
+            it.copy(
+                work = first, donePatches = 0, error = null, versionWarning = null,
+                showDiscardConfirmation = false, signingKeySuccess = null,
+            )
         }
         viewModelScope.launch {
             var warning: PatcherUiState.VersionWarning? = null
@@ -287,9 +307,14 @@ class PatcherViewModel(
             }
             refresh()
             _uiState.update {
-                it.copy(
+                val finished = it.copy(
                     work = null, error = error, versionWarning = warning,
                     signingKeySuccess = signingKeyAction.takeIf { error == null },
+                )
+                val created = first == PatcherUiState.Work.CHECKING_FILE || first == PatcherUiState.Work.PATCHING
+                finished.copy(
+                    uninstallWarningOpen = created && error == null &&
+                        finished.action == PatcherUiState.Action.UNINSTALL_ORIGINAL,
                 )
             }
         }
