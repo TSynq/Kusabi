@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,12 +33,14 @@ import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.kusabi.R
+import app.kusabi.feature.patcher.domain.LinePatch
 import app.kusabi.feature.patcher.domain.TargetApp
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Step
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Work
@@ -65,6 +69,7 @@ internal fun KusabiHeader() {
 internal fun LineCard(target: TargetApp?) {
     val shape = RoundedCornerShape(28.dp)
     val version = when (target) {
+        is TargetApp.Updatable -> target.version
         is TargetApp.Modified -> target.version
         is TargetApp.Patchable -> target.version
         is TargetApp.Unsupported -> target.version
@@ -73,6 +78,7 @@ internal fun LineCard(target: TargetApp?) {
     val status = when (target) {
         null -> R.string.line_checking
         TargetApp.NotInstalled -> R.string.line_missing
+        is TargetApp.Updatable -> R.string.line_updatable
         is TargetApp.Modified -> R.string.line_modified
         is TargetApp.Patchable -> R.string.line_supported
         is TargetApp.Unsupported -> R.string.line_unsupported
@@ -94,7 +100,7 @@ internal fun LineCard(target: TargetApp?) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painterResource(if (target is TargetApp.Modified) R.drawable.ic_check else R.drawable.ic_chat),
+                painterResource(if (target is TargetApp.Updatable) R.drawable.ic_check else R.drawable.ic_chat),
                 contentDescription = null,
                 tint = Color(0xFFFFE5DA),
             )
@@ -124,7 +130,7 @@ internal fun LineCard(target: TargetApp?) {
 }
 
 @Composable
-internal fun PatchesCard() {
+internal fun PatchesCard(state: PatcherUiState, onToggle: (LinePatch) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
     Surface(
@@ -133,27 +139,34 @@ internal fun PatchesCard() {
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionHeading(R.string.patches_title)
-            Row(
-                modifier = Modifier.semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_check),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = colors.onSurfaceVariant,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        stringResource(R.string.patch_chat_list_ads),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        stringResource(R.string.patch_chat_list_note),
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+            for (patch in LinePatch.entries) {
+                val (title, description) = when (patch) {
+                    LinePatch.HIDE_CHAT_LIST_ADS -> R.string.patch_chat_list_ads to R.string.patch_chat_list_note
+                }
+                val checked = patch in state.selectedPatches
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                        value = checked,
+                        enabled = state.canTogglePatches,
+                        role = Role.Checkbox,
+                        onValueChange = { onToggle(patch) },
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = checked, onCheckedChange = null, enabled = state.canTogglePatches)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            stringResource(title),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            stringResource(description),
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
         }
@@ -169,7 +182,7 @@ internal fun PatchSteps(state: PatcherUiState) {
             PatchStepRow(
                 step = step,
                 done = state.isStepDone(step),
-                skipped = step == Step.UNINSTALL && state.target == TargetApp.NotInstalled,
+                skipped = step == Step.UNINSTALL && state.skipsUninstall,
                 current = current,
                 work = state.work.takeIf { current },
             )

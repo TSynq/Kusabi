@@ -4,6 +4,7 @@ import app.kusabi.feature.patcher.data.ApkSplitInfo
 import app.kusabi.feature.patcher.data.PatchFileContents
 import app.kusabi.feature.patcher.data.patchFileContents
 import app.kusabi.feature.patcher.data.requireInstallSpace
+import app.kusabi.feature.patcher.data.requireUpdateVersion
 import app.kusabi.feature.patcher.data.selectSplits
 import app.kusabi.feature.patcher.domain.RejectedPatchFile
 import app.kusabi.feature.patcher.domain.RejectedPatchFile.Reason
@@ -105,4 +106,15 @@ class PatchFileRulesTest {
     }
 
     private fun contents(vararg names: String) = patchFileContents(names.map(::ZipEntry))
+
+    @Test
+    fun `an update requires at least the installed version code`() {
+        val installed = 0x1_0000_0000L
+        assertEquals(Reason.OLDER_THAN_INSTALLED, assertFailsWith<RejectedPatchFile> {
+            requireUpdateVersion(installed - 1, installed)
+        }.reason)
+        requireUpdateVersion(installed, installed)
+        requireUpdateVersion(installed + 1, installed)
+        requireUpdateVersion(1L, null)
+    }
 }

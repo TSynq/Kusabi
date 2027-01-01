@@ -10,6 +10,7 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import app.kusabi.feature.patcher.domain.LinePatch
 import app.kusabi.feature.patcher.domain.PatchStep
 import app.kusabi.feature.patcher.domain.PatchedAppRepository
 import app.kusabi.feature.patcher.domain.RejectedPatchFile
@@ -33,6 +34,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val ACTION_INSTALL_STATUS = "app.kusabi.INSTALL_STATUS"
+private const val PATCH_LIST = "patches.txt"
+
+private fun LinePatch.morphePatch() = when (this) {
+    LinePatch.HIDE_CHAT_LIST_ADS -> hideChatListAdsPatch
+}
 
 // Shared by all instances, because cancelled work of an old one can still be using the same files.
 private val creation = Mutex()
@@ -44,19 +50,28 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
     private val unfinished = context.filesDir.resolve("patched.tmp")
     private val patcherFiles = context.cacheDir.resolve("patcher")
 
-    // shortcut: the key only exists in this app, add a backup before users need to reinstall Kusabi
-    private val signingKey = ApkUtils.KeyStoreDetails(
-        keyStore = context.filesDir.resolve("signing.keystore"),
-        alias = "kusabi",
-        // Only this app can read the file, so the password protects nothing.
-        password = "kusabi",
-    )
+    private val signingKey = signingKey(context.filesDir)
 
-    override suspend fun exists() = withContext(Dispatchers.IO) { output.exists() }
+    override suspend fun readyPatches(): Set<LinePatch>? = creation.withLock {
+        withContext(Dispatchers.IO) {
+            if (!output.exists()) return@withContext null
+            val list = output.resolve(PATCH_LIST)
+            // Copies from before patch selection always included this patch.
+            if (!list.exists()) return@withContext setOf(LinePatch.HIDE_CHAT_LIST_ADS)
+            val names = list.readLines().toSet()
+            LinePatch.entries.filter { it.name in names }.toSet()
+        }
+    }
 
     override fun canInstall() = context.packageManager.canRequestPackageInstalls()
 
-    override suspend fun create(fileUri: String?, allowUnsupportedVersion: Boolean, onStep: (PatchStep) -> Unit) {
+    override suspend fun create(
+        selectedPatches: Set<LinePatch>,
+        fileUri: String?,
+        allowUnsupportedVersion: Boolean,
+        onStep: (PatchStep) -> Unit,
+    ) {
+        require(selectedPatches.isNotEmpty())
         creation.withLock {
             try {
                 val input = withContext(Dispatchers.IO) {
@@ -64,10 +79,10 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
                     if (fileUri == null) {
                         installedInput(allowUnsupportedVersion)
                     } else {
-                        DownloadedPatchSource(context, inputCache).read(fileUri, allowUnsupportedVersion)
+                        DownloadedPatchSource(context, inputCache, signingKey).read(fileUri, allowUnsupportedVersion)
                     }
                 }
-                patch(input, onStep)
+                patch(input, selectedPatches, onStep)
             } finally {
                 if (fileUri != null) withContext(Dispatchers.IO + NonCancellable) {
                     inputCache.deleteRecursively()
@@ -87,7 +102,11 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
         return PatchInput(File(app.sourceDir), app.splitSourceDirs.orEmpty().map(::File))
     }
 
-    private suspend fun patch(input: PatchInput, onStep: (PatchStep) -> Unit) = withContext(Dispatchers.Default) {
+    private suspend fun patch(
+        input: PatchInput,
+        selectedPatches: Set<LinePatch>,
+        onStep: (PatchStep) -> Unit,
+    ) = withContext(Dispatchers.Default) {
         unfinished.deleteRecursively()
         if (!unfinished.mkdirs()) throw IOException("Cannot create $unfinished")
         try {
@@ -95,7 +114,7 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
             val patchedBase = patcherFiles.resolveSibling("patched-base.apk")
             try {
                 Patcher(PatcherConfig(input.base, patcherFiles)).use { patcher ->
-                    patcher += setOf(hideChatListAdsPatch)
+                    patcher += selectedPatches.map { it.morphePatch() }.toSet()
                     patcher().collect { result -> result.exception?.let { throw it } }
                     patcher.writeApk(patchedBase)
                 }
@@ -112,6 +131,7 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
                 sign(it, it.name)
             }
             val signedApks = unfinished.listFiles() ?: throw IOException("Cannot read $unfinished")
+            unfinished.resolve(PATCH_LIST).writeText(selectedPatches.joinToString("\n") { it.name })
             requireInstallSpace(unfinished.usableSpace, signedApks.map { it.length() })
             ensureActive()
             if (!unfinished.renameTo(output)) throw IOException("Cannot create $output")
@@ -165,7 +185,7 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
             )
             registered = true
             installer.openSession(sessionId).use { session ->
-                output.listFiles().orEmpty().forEach { apk ->
+                output.listFiles().orEmpty().filter { it.name != PATCH_LIST }.forEach { apk ->
                     session.openWrite(apk.name, 0, apk.length()).use { out ->
                         apk.inputStream().use { it.copyTo(out) }
                         session.fsync(out)

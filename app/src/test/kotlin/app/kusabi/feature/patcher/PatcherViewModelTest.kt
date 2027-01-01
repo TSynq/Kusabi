@@ -1,5 +1,8 @@
 package app.kusabi.feature.patcher
 
+import app.kusabi.feature.patcher.domain.LinePatch
+import app.kusabi.feature.patcher.domain.LinePatch.HIDE_CHAT_LIST_ADS
+import app.kusabi.feature.patcher.domain.PatchSelectionRepository
 import app.kusabi.feature.patcher.domain.PatchStep
 import app.kusabi.feature.patcher.domain.PatchedAppRepository
 import app.kusabi.feature.patcher.domain.RejectedPatchFile
@@ -30,13 +33,18 @@ import kotlinx.coroutines.test.setMain
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PatcherViewModelTest {
+    private val allPatches = LinePatch.entries.toSet()
+    private var savedSelection = allPatches
+    private var copySelection = allPatches
     private var installed: TargetApp = TargetApp.Patchable("1")
     private var patched = false
     private var installAllowed = true
     private var failure: Throwable? = null
     private var receivedUri: String? = null
+    private var receivedSelection: Set<LinePatch>? = null
     private val createAgreements = mutableListOf<Boolean>()
     private var workOnCreate: Work? = null
+    private var creationGate: CompletableDeferred<Unit>? = null
     private var installationGate: CompletableDeferred<Unit>? = null
     private var discardCalls = 0
 
@@ -48,27 +56,31 @@ class PatcherViewModelTest {
                 override suspend fun find() = installed
             },
             object : PatchedAppRepository {
-                override suspend fun exists() = patched
+                override suspend fun readyPatches() = copySelection.takeIf { patched }
 
                 override fun canInstall() = installAllowed
 
                 override suspend fun create(
+                    selectedPatches: Set<LinePatch>,
                     fileUri: String?,
                     allowUnsupportedVersion: Boolean,
                     onStep: (PatchStep) -> Unit,
                 ) {
                     receivedUri = fileUri
+                    receivedSelection = selectedPatches
                     createAgreements += allowUnsupportedVersion
                     workOnCreate = state.work
+                    creationGate?.await()
                     failure?.let {
                         if (it !is UnsupportedPatchVersion || !allowUnsupportedVersion) throw it
                     }
+                    copySelection = selectedPatches
                     patched = true
                 }
 
                 override suspend fun install(): Boolean {
                     installationGate?.await()
-                    installed = TargetApp.Modified("1")
+                    installed = TargetApp.Updatable("1")
                     patched = false
                     return true
                 }
@@ -76,6 +88,13 @@ class PatcherViewModelTest {
                 override suspend fun discard() {
                     discardCalls++
                     patched = false
+                }
+            },
+            object : PatchSelectionRepository {
+                override fun load() = savedSelection
+
+                override fun save(selected: Set<LinePatch>) {
+                    savedSelection = selected
                 }
             },
         )
@@ -112,10 +131,79 @@ class PatcherViewModelTest {
         assertEquals(Step.INSTALL, state.currentStep)
 
         viewModel.onIntent(PatcherIntent.Install)
-        assertEquals(TargetApp.Modified("1"), state.target)
+        assertEquals(TargetApp.Updatable("1"), state.target)
         assertNull(state.action)
         assertNull(state.currentStep)
         assertTrue(Step.entries.all(state::isStepDone))
+    }
+
+    @Test
+    fun `all patches start selected and toggles are saved and passed to create`() {
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(allPatches, state.selectedPatches)
+        viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
+        assertEquals(allPatches - HIDE_CHAT_LIST_ADS, state.selectedPatches)
+        assertEquals(state.selectedPatches, savedSelection)
+
+        viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
+        assertEquals(allPatches, savedSelection)
+        viewModel.onIntent(PatcherIntent.Patch)
+        assertEquals(allPatches, receivedSelection)
+    }
+
+    @Test
+    fun `the prepared copy shows its own patches and locks selection`() {
+        savedSelection = emptySet()
+        patched = true
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(allPatches, state.selectedPatches)
+        assertFalse(state.canTogglePatches)
+        viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
+        assertEquals(allPatches, state.selectedPatches)
+        assertTrue(savedSelection.isEmpty())
+
+        viewModel.onIntent(PatcherIntent.RequestDiscard)
+        viewModel.onIntent(PatcherIntent.ConfirmDiscard)
+        assertEquals(emptySet(), state.selectedPatches)
+        assertTrue(state.canTogglePatches)
+    }
+
+    @Test
+    fun `empty selection shows disabled sources and ignores patch intents`() {
+        savedSelection = emptySet()
+        viewModel.onIntent(PatcherIntent.PatchFile("content://downloads/line"))
+        assertNull(state.target)
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertTrue(state.showInstalledSource)
+        assertTrue(state.showFileOption)
+        assertNull(state.action)
+        assertFalse(state.canChooseFile)
+
+        viewModel.onIntent(PatcherIntent.Patch)
+        viewModel.onIntent(PatcherIntent.PatchFile("content://downloads/line"))
+        assertTrue(createAgreements.isEmpty())
+    }
+
+    @Test
+    fun `selection is locked during work and the version warning`() {
+        val gate = CompletableDeferred<Unit>()
+        creationGate = gate
+        failure = UnsupportedPatchVersion("2")
+        viewModel.onIntent(PatcherIntent.Refresh)
+        viewModel.onIntent(PatcherIntent.PatchFile("content://downloads/line"))
+        try {
+            assertFalse(state.canTogglePatches)
+            viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
+            assertEquals(allPatches, state.selectedPatches)
+        } finally {
+            gate.complete(Unit)
+        }
+
+        assertFalse(state.canTogglePatches)
+        viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
+        assertEquals(allPatches, savedSelection)
+        viewModel.onIntent(PatcherIntent.CancelUnsupportedVersion)
+        assertTrue(state.canTogglePatches)
     }
 
     @Test
@@ -262,14 +350,71 @@ class PatcherViewModelTest {
     }
 
     @Test
-    fun `modified LINE cannot be replaced from a file`() {
+    fun `modified LINE needs a file and then uninstall`() {
         installed = TargetApp.Modified("1")
         viewModel.onIntent(PatcherIntent.Refresh)
-        viewModel.onIntent(PatcherIntent.PatchFile("content://downloads/line"))
-
-        assertNull(receivedUri)
         assertNull(state.action)
+        assertTrue(state.canChooseFile)
+        assertEquals(Step.COPY, state.currentStep)
+        assertTrue(Step.entries.none(state::isStepDone))
+        viewModel.onIntent(PatcherIntent.Patch)
+        assertTrue(createAgreements.isEmpty())
+
+        val uri = "content://downloads/line"
+        viewModel.onIntent(PatcherIntent.PatchFile(uri))
+        assertEquals(uri, receivedUri)
+        assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
         assertFalse(state.canChooseFile)
+        assertEquals(Step.UNINSTALL, state.currentStep)
+        assertTrue(state.isStepDone(Step.COPY))
+        assertFalse(state.isStepDone(Step.UNINSTALL))
+        assertFalse(state.isStepDone(Step.INSTALL))
+    }
+
+    @Test
+    fun `updatable LINE is finished and a new copy can install directly after permission`() {
+        installed = TargetApp.Updatable("1")
+        installAllowed = false
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertNull(state.action)
+        assertTrue(state.canChooseFile)
+        assertNull(state.currentStep)
+        assertTrue(Step.entries.all(state::isStepDone))
+        viewModel.onIntent(PatcherIntent.Patch)
+        assertTrue(createAgreements.isEmpty())
+
+        viewModel.onIntent(PatcherIntent.PatchFile("content://downloads/line"))
+        assertEquals(Action.ALLOW_INSTALL, state.action)
+        assertEquals(Step.INSTALL, state.currentStep)
+        assertTrue(state.isStepDone(Step.COPY))
+        assertTrue(state.isStepDone(Step.UNINSTALL))
+        assertFalse(state.isStepDone(Step.INSTALL))
+        assertFalse(state.canChooseFile)
+
+        installAllowed = true
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(Action.INSTALL, state.action)
+        viewModel.onIntent(PatcherIntent.Install)
+        assertNull(state.action)
+        assertNull(state.currentStep)
+        assertTrue(Step.entries.all(state::isStepDone))
+    }
+
+    @Test
+    fun `file version warning survives refresh for modified and updatable LINE`() {
+        installed = TargetApp.Modified("1")
+        failure = UnsupportedPatchVersion("2")
+        val uri = "content://downloads/line"
+        viewModel.onIntent(PatcherIntent.Refresh)
+        viewModel.onIntent(PatcherIntent.PatchFile(uri))
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(VersionWarning("2", uri), state.versionWarning)
+
+        installed = TargetApp.Updatable("1")
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(VersionWarning("2", uri), state.versionWarning)
+        viewModel.onIntent(PatcherIntent.ConfirmUnsupportedVersion)
+        assertEquals(Action.INSTALL, state.action)
     }
 
     @Test

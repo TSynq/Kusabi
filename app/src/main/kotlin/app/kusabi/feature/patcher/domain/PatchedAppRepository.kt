@@ -5,7 +5,7 @@ enum class PatchStep { PATCHING, SIGNING }
 class RejectedPatchFile(val reason: Reason, cause: Throwable? = null) : Exception(cause) {
     enum class Reason {
         UNREADABLE, NO_BASE, NOT_ORIGINAL, MISMATCHED_APKS,
-        MISSING_SPLITS, UNSUPPORTED_ABI, DUPLICATE_NAMES, NOT_ENOUGH_SPACE, ANDROID_TOO_OLD,
+        MISSING_SPLITS, UNSUPPORTED_ABI, DUPLICATE_NAMES, NOT_ENOUGH_SPACE, ANDROID_TOO_OLD, OLDER_THAN_INSTALLED,
     }
 }
 
@@ -13,12 +13,14 @@ class UnsupportedPatchVersion(val version: String) : Exception()
 
 /** The patched copy of the app. Keep it until it is installed or the user confirms discarding it. */
 interface PatchedAppRepository {
-    suspend fun exists(): Boolean
+    /** The patches in the ready copy, or null if there is no copy. */
+    suspend fun readyPatches(): Set<LinePatch>?
 
     fun canInstall(): Boolean
 
     /** Creates the patched copy from the chosen file or, with no URI, from the installed app. */
     suspend fun create(
+        selectedPatches: Set<LinePatch>,
         fileUri: String? = null,
         allowUnsupportedVersion: Boolean = false,
         onStep: (PatchStep) -> Unit,

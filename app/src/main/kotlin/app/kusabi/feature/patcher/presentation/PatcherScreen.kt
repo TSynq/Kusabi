@@ -102,7 +102,7 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
                 )
                 LineCard(state.target)
                 state.error?.let { PatcherError(it) }
-                PatchesCard()
+                PatchesCard(state) { viewModel.onIntent(PatcherIntent.TogglePatch(it)) }
                 PatchSteps(state)
                 PatcherActions(
                     state = state,
@@ -125,7 +125,7 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
             title = R.string.unsupported_version_title,
             text = stringResource(
                 R.string.unsupported_version_warning, warning.version, state.supportedVersions.joinToString(),
-            ),
+            ) + if (state.skipsUninstall) "" else stringResource(R.string.unsupported_version_uninstall_warning),
             confirm = R.string.unsupported_version_confirm,
             onConfirm = { viewModel.onIntent(PatcherIntent.ConfirmUnsupportedVersion) },
             onDismiss = { viewModel.onIntent(PatcherIntent.CancelUnsupportedVersion) },
@@ -163,7 +163,7 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
 
 private fun PatcherUiState.headline(): Int = when {
     target == null -> R.string.target_checking
-    target is TargetApp.Modified -> R.string.headline_done
+    isFinished -> R.string.headline_done
     work != null -> when (work) {
         PatcherUiState.Work.INSTALLING -> R.string.headline_installing
         PatcherUiState.Work.DISCARDING -> R.string.headline_discarding

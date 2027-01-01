@@ -25,7 +25,11 @@ import org.xmlpull.v1.XmlPullParserException
 
 internal data class PatchInput(val base: File, val splits: List<File>)
 
-internal class DownloadedPatchSource(private val context: Context, private val directory: File) {
+internal class DownloadedPatchSource(
+    private val context: Context,
+    private val directory: File,
+    private val signingKey: ApkUtils.KeyStoreDetails,
+) {
     suspend fun read(uri: String, allowUnsupportedVersion: Boolean): PatchInput = try {
         // Left by a killed process.
         directory.deleteRecursively()
@@ -78,6 +82,10 @@ internal class DownloadedPatchSource(private val context: Context, private val d
         ) {
             throw RejectedPatchFile(Reason.MISMATCHED_APKS)
         }
+        val installed = context.packageManager.findLine()
+        val installedVersion = installed?.takeIf { !it.isOriginal() && it.isSignedByKusabi(signingKey) }
+            ?.longVersionCode
+        requireUpdateVersion(info.longVersionCode, installedVersion)
         val app = info.applicationInfo ?: throw RejectedPatchFile(Reason.UNREADABLE)
         if (app.minSdkVersion > Build.VERSION.SDK_INT) throw RejectedPatchFile(Reason.ANDROID_TOO_OLD)
         val splitsRequired = app.metaData?.getBoolean("com.android.vending.splits.required") == true

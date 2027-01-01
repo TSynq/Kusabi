@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.kusabi.R
 import app.kusabi.feature.patcher.domain.RejectedPatchFile.Reason
+import app.kusabi.feature.patcher.domain.TargetApp
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Action
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Failure
 
@@ -47,15 +48,21 @@ internal fun PatcherActions(
     onDiscard: () -> Unit,
 ) {
     val action = state.action
-    if (action == null && !state.canChooseFile) return
+    if (action == null && !state.showFileOption) return
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (state.canChooseFile) {
+        if (state.showFileOption) {
+            when (state.target) {
+                is TargetApp.Updatable -> Guidance(stringResource(R.string.update_description))
+                is TargetApp.Modified -> Guidance(stringResource(R.string.replace_modified_description))
+                else -> Unit
+            }
             Text(
                 stringResource(R.string.patch_terms_warning),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
+            if (state.selectedPatches.isEmpty()) Guidance(stringResource(R.string.select_patch_required))
         }
         when (action) {
             Action.PATCH -> PrimaryAction(R.string.patch, onPatch)
@@ -72,20 +79,21 @@ internal fun PatcherActions(
                 PrimaryAction(R.string.uninstall, onUninstall)
             }
             Action.INSTALL -> PrimaryAction(R.string.install, onInstall)
-            null -> Unit
+            null -> if (state.showInstalledSource) PrimaryAction(R.string.patch, onPatch, enabled = false)
         }
-        if (state.canChooseFile) {
+        if (state.showFileOption) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (action == Action.PATCH) {
+                if (state.showInstalledSource) {
                     OutlinedButton(
                         onChooseFile,
                         Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        enabled = state.canChooseFile,
                         shape = ButtonShape,
                     ) {
                         Text(stringResource(R.string.patch_file), textAlign = TextAlign.Center)
                     }
                 } else {
-                    PrimaryAction(R.string.patch_file, onChooseFile)
+                    PrimaryAction(R.string.patch_file, onChooseFile, enabled = state.canChooseFile)
                 }
                 Text(
                     stringResource(R.string.patch_file_description, state.supportedVersions.joinToString()),
@@ -111,8 +119,8 @@ internal fun PatcherActions(
 }
 
 @Composable
-private fun PrimaryAction(label: Int, onClick: () -> Unit) {
-    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = ButtonShape) {
+private fun PrimaryAction(label: Int, onClick: () -> Unit, enabled: Boolean = true) {
+    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = enabled, shape = ButtonShape) {
         Text(stringResource(label), textAlign = TextAlign.Center)
     }
 }
@@ -195,4 +203,5 @@ private fun Reason.label() = when (this) {
     Reason.UNSUPPORTED_ABI -> R.string.file_unsupported_abi
     Reason.DUPLICATE_NAMES -> R.string.file_duplicate_names
     Reason.NOT_ENOUGH_SPACE -> R.string.file_not_enough_space
+    Reason.OLDER_THAN_INSTALLED -> R.string.file_older_than_installed
 }

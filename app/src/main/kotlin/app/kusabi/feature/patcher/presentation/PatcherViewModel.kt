@@ -3,6 +3,8 @@ package app.kusabi.feature.patcher.presentation
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.kusabi.feature.patcher.domain.LinePatch
+import app.kusabi.feature.patcher.domain.PatchSelectionRepository
 import app.kusabi.feature.patcher.domain.PatchStep
 import app.kusabi.feature.patcher.domain.PatchedAppRepository
 import app.kusabi.feature.patcher.domain.RejectedPatchFile
@@ -19,6 +21,7 @@ import kotlinx.coroutines.launch
 
 data class PatcherUiState(
     val supportedVersions: List<String>,
+    val selectedPatches: Set<LinePatch>,
     /** Null until it is known. */
     val target: TargetApp? = null,
     /** A patched copy is waiting to be installed. */
@@ -40,19 +43,30 @@ data class PatcherUiState(
         data class Other(val message: String) : Failure
     }
 
+    val canTogglePatches: Boolean
+        get() = target != null && work == null && versionWarning == null && !isPatchedReady
+
+    val showFileOption: Boolean
+        get() = canTogglePatches
+
+    val showInstalledSource: Boolean
+        get() = canTogglePatches && (target is TargetApp.Patchable || target is TargetApp.Unsupported)
+
     val canChooseFile: Boolean
-        get() = work == null && versionWarning == null && !isPatchedReady && when (target) {
-            TargetApp.NotInstalled, is TargetApp.Patchable, is TargetApp.Unsupported -> true
-            null, is TargetApp.Modified -> false
-        }
+        get() = showFileOption && selectedPatches.isNotEmpty()
+
+    val skipsUninstall: Boolean
+        get() = target == TargetApp.NotInstalled || target is TargetApp.Updatable
+
+    val isFinished: Boolean
+        get() = target is TargetApp.Updatable && !isPatchedReady && work == null
 
     val action: Action?
         get() = when {
             work != null || versionWarning != null || target == null -> null
-            target is TargetApp.Modified -> null
             isPatchedReady && !canInstall -> Action.ALLOW_INSTALL
-            isPatchedReady -> if (target == TargetApp.NotInstalled) Action.INSTALL else Action.UNINSTALL_ORIGINAL
-            target is TargetApp.Patchable || target is TargetApp.Unsupported -> Action.PATCH
+            isPatchedReady -> if (skipsUninstall) Action.INSTALL else Action.UNINSTALL_ORIGINAL
+            showInstalledSource && selectedPatches.isNotEmpty() -> Action.PATCH
             else -> null
         }
 
@@ -63,22 +77,23 @@ data class PatcherUiState(
 
     val currentStep: Step?
         get() = when {
-            target == null || target is TargetApp.Modified -> null
+            target == null || isFinished -> null
             !isPatchedReady -> Step.COPY
-            target == TargetApp.NotInstalled -> Step.INSTALL
+            skipsUninstall -> Step.INSTALL
             else -> Step.UNINSTALL
         }
 
     fun isStepDone(step: Step): Boolean = when (step) {
-        Step.COPY -> isPatchedReady || target is TargetApp.Modified
-        Step.UNINSTALL -> target == TargetApp.NotInstalled || target is TargetApp.Modified
-        Step.INSTALL -> target is TargetApp.Modified
+        Step.COPY -> isPatchedReady || isFinished
+        Step.UNINSTALL -> skipsUninstall
+        Step.INSTALL -> isFinished
     }
 }
 
 sealed interface PatcherIntent {
     data object Refresh : PatcherIntent
     data object Patch : PatcherIntent
+    data class TogglePatch(val patch: LinePatch) : PatcherIntent
     data class PatchFile(val uri: String) : PatcherIntent
     data object ConfirmUnsupportedVersion : PatcherIntent
     data object CancelUnsupportedVersion : PatcherIntent
@@ -91,8 +106,9 @@ sealed interface PatcherIntent {
 class PatcherViewModel(
     private val targetApps: TargetAppRepository,
     private val patchedApps: PatchedAppRepository,
+    private val patchSelection: PatchSelectionRepository,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(PatcherUiState(targetApps.supportedVersions))
+    private val _uiState = MutableStateFlow(PatcherUiState(targetApps.supportedVersions, patchSelection.load()))
     val uiState: StateFlow<PatcherUiState> = _uiState.asStateFlow()
 
     private var refreshJob: Job? = null
@@ -120,8 +136,18 @@ class PatcherViewModel(
                 patch(it.fileUri, allowUnsupportedVersion = true)
             }
             PatcherIntent.CancelUnsupportedVersion -> _uiState.update { it.copy(versionWarning = null) }
+            is PatcherIntent.TogglePatch -> {
+                val state = _uiState.value
+                if (state.canTogglePatches) {
+                    val selected = if (intent.patch in state.selectedPatches) state.selectedPatches - intent.patch
+                    else state.selectedPatches + intent.patch
+                    patchSelection.save(selected)
+                    _uiState.update { it.copy(selectedPatches = selected) }
+                }
+            }
             is PatcherIntent.PatchFile -> {
-                if (_uiState.value.target == null) {
+                val state = _uiState.value
+                if (state.target == null && state.selectedPatches.isNotEmpty()) {
                     viewModelScope.launch {
                         refresh()
                         patchFile(intent.uri)
@@ -149,30 +175,36 @@ class PatcherViewModel(
         if (_uiState.value.canChooseFile) patch(uri)
     }
 
-    private fun patch(uri: String?, allowUnsupportedVersion: Boolean = false) = work(
-        if (uri == null) PatcherUiState.Work.PATCHING else PatcherUiState.Work.CHECKING_FILE,
-        fileUri = uri,
-    ) {
-        patchedApps.create(uri, allowUnsupportedVersion) { step ->
-            val work = when (step) {
-                PatchStep.PATCHING -> PatcherUiState.Work.PATCHING
-                PatchStep.SIGNING -> PatcherUiState.Work.SIGNING
+    private fun patch(uri: String?, allowUnsupportedVersion: Boolean = false) {
+        val selected = _uiState.value.selectedPatches
+        work(
+            if (uri == null) PatcherUiState.Work.PATCHING else PatcherUiState.Work.CHECKING_FILE,
+            fileUri = uri,
+        ) {
+            patchedApps.create(selected, uri, allowUnsupportedVersion) { step ->
+                val work = when (step) {
+                    PatchStep.PATCHING -> PatcherUiState.Work.PATCHING
+                    PatchStep.SIGNING -> PatcherUiState.Work.SIGNING
+                }
+                _uiState.update { it.copy(work = work) }
             }
-            _uiState.update { it.copy(work = work) }
         }
     }
 
     private suspend fun refresh() {
         val target = targetApps.find()
-        val isPatchedReady = patchedApps.exists()
+        val readyPatches = patchedApps.readyPatches()
+        val isPatchedReady = readyPatches != null
         val canInstall = isPatchedReady && patchedApps.canInstall()
+        val selectedPatches = readyPatches ?: patchSelection.load()
         _uiState.update { state ->
             val warning = state.versionWarning?.takeUnless {
-                isPatchedReady || target is TargetApp.Modified ||
+                isPatchedReady || selectedPatches.isEmpty() ||
                     (it.fileUri == null && target != TargetApp.Unsupported(it.version))
             }
             val refreshed = state.copy(
                 target = target, isPatchedReady = isPatchedReady, canInstall = canInstall, versionWarning = warning,
+                selectedPatches = selectedPatches,
             )
             refreshed.copy(showDiscardConfirmation = refreshed.showDiscardConfirmation && refreshed.canDiscard)
         }

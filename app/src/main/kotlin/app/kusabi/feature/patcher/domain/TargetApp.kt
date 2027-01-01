@@ -4,7 +4,10 @@ package app.kusabi.feature.patcher.domain
 sealed interface TargetApp {
     data object NotInstalled : TargetApp
 
-    /** Not signed by the developer of the app, so it is already patched. */
+    /** Signed with this Kusabi's key. */
+    data class Updatable(val version: String) : TargetApp
+
+    /** Signed by someone other than LINE or this Kusabi. */
     data class Modified(val version: String) : TargetApp
 
     data class Unsupported(val version: String) : TargetApp

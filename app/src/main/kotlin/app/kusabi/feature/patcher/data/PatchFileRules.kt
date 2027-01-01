@@ -64,3 +64,9 @@ internal fun selectSplits(
 internal fun requireInstallSpace(usableBytes: Long, signedApkSizes: List<Long>) {
     if (usableBytes < signedApkSizes.sum()) throw RejectedPatchFile(Reason.NOT_ENOUGH_SPACE)
 }
+
+internal fun requireUpdateVersion(fileVersion: Long, updatableVersion: Long?) {
+    if (updatableVersion != null && fileVersion < updatableVersion) {
+        throw RejectedPatchFile(Reason.OLDER_THAN_INSTALLED)
+    }
+}
