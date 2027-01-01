@@ -8,7 +8,9 @@ import app.kusabi.patches.line.ads.hideNoteAdsPatch
 import app.kusabi.patches.line.ads.hideOpenChatAdsPatch
 import app.kusabi.patches.line.ads.hidePremiumPromotionsPatch
 import app.kusabi.patches.line.ads.hideWalletAdsPatch
+import app.kusabi.patches.line.privacy.keepUnsentMessagesPatch
 import app.kusabi.patches.line.privacy.openLinksInBrowserPatch
+import app.kusabi.patches.line.privacy.readWithoutReceiptsPatch
 import app.kusabi.patches.line.privacy.removeLinkTrackingPatch
 import app.kusabi.patches.line.privacy.stopUsageTrackingPatch
 import app.kusabi.patches.line.screen.hideAiButtonsPatch
@@ -65,6 +67,8 @@ class ApplyPatchesTest {
         openLinksInBrowserPatch,
         removeLinkTrackingPatch,
         stopUsageTrackingPatch,
+        readWithoutReceiptsPatch,
+        keepUnsentMessagesPatch,
     )
 
     @Test
@@ -138,6 +142,12 @@ class ApplyPatchesTest {
 
     @Test
     fun `STOP_USAGE_TRACKING`() = applyPatches(stopUsageTrackingPatch)
+
+    @Test
+    fun `READ_WITHOUT_RECEIPTS`() = applyPatches(readWithoutReceiptsPatch)
+
+    @Test
+    fun `KEEP_UNSENT_MESSAGES`() = applyPatches(keepUnsentMessagesPatch)
 
     private fun applyPatches(vararg patches: Patch) {
         val path = System.getProperty("lineApk")

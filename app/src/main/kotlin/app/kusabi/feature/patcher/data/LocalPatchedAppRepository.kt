@@ -28,7 +28,9 @@ import app.kusabi.patches.line.ads.hideNoteAdsPatch
 import app.kusabi.patches.line.ads.hideOpenChatAdsPatch
 import app.kusabi.patches.line.ads.hidePremiumPromotionsPatch
 import app.kusabi.patches.line.ads.hideWalletAdsPatch
+import app.kusabi.patches.line.privacy.keepUnsentMessagesPatch
 import app.kusabi.patches.line.privacy.openLinksInBrowserPatch
+import app.kusabi.patches.line.privacy.readWithoutReceiptsPatch
 import app.kusabi.patches.line.privacy.removeLinkTrackingPatch
 import app.kusabi.patches.line.privacy.stopUsageTrackingPatch
 import app.kusabi.patches.line.screen.hideAiButtonsPatch
@@ -88,6 +90,8 @@ private fun LinePatch.morphePatch() = when (this) {
     LinePatch.OPEN_LINKS_IN_BROWSER -> openLinksInBrowserPatch
     LinePatch.REMOVE_LINK_TRACKING -> removeLinkTrackingPatch
     LinePatch.STOP_USAGE_TRACKING -> stopUsageTrackingPatch
+    LinePatch.READ_WITHOUT_RECEIPTS -> readWithoutReceiptsPatch
+    LinePatch.KEEP_UNSENT_MESSAGES -> keepUnsentMessagesPatch
 }
 
 // Shared by all instances, because cancelled work of an old one can still be using the same files.

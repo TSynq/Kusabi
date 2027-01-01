@@ -44,7 +44,7 @@
     <string name="patch_search_promotions">ニュースの検索欄をすっきりさせる</string>
     <string name="patch_search_promotions_note">Yahoo!のマークと検索ワードを消します</string>
     <string name="patch_ai_buttons">AIボタンを隠す</string>
-    <string name="patch_ai_buttons_note">設定の「Agent i」も隠します</string>
+    <string name="patch_ai_buttons_note">ホームと設定の「Agent i」も隠します</string>
     <string name="patch_ai_talk_suggestions">トークのAI提案を隠す</string>
     <string name="patch_open_links_in_browser">リンクをブラウザで開く</string>
     <string name="patch_open_links_in_browser_note">LINEのリンクは今までどおりです</string>
@@ -52,6 +52,9 @@
     <string name="patch_link_tracking_note">LINEで開くリンクが対象です</string>
     <string name="patch_stop_usage_tracking">利用記録の送信を減らす</string>
     <string name="patch_stop_usage_tracking_note">一部の記録は送られることがあります</string>
+    <string name="patch_read_without_receipts">既読を付けずに読む</string>
+    <string name="patch_keep_unsent_messages">取り消されたメッセージを残す</string>
+    <string name="patch_regular_chats_note">オープンチャットは対象外です</string>
     <string name="select_patch_required">パッチを1つ以上選んでください。</string>
     <string name="patch">パッチを当てる</string>
     <string name="patch_file">LINEのファイルを選ぶ</string>

@@ -105,6 +105,8 @@ private fun PatchRow(patch: LinePatch, checked: Boolean, enabled: Boolean, onTog
         LinePatch.OPEN_LINKS_IN_BROWSER -> R.string.patch_open_links_in_browser to R.string.patch_open_links_in_browser_note
         LinePatch.REMOVE_LINK_TRACKING -> R.string.patch_link_tracking to R.string.patch_link_tracking_note
         LinePatch.STOP_USAGE_TRACKING -> R.string.patch_stop_usage_tracking to R.string.patch_stop_usage_tracking_note
+        LinePatch.READ_WITHOUT_RECEIPTS -> R.string.patch_read_without_receipts to R.string.patch_regular_chats_note
+        LinePatch.KEEP_UNSENT_MESSAGES -> R.string.patch_keep_unsent_messages to R.string.patch_regular_chats_note
     }
     CheckboxRow(stringResource(title), checked, enabled, onToggle) {
         if (note != null) CheckboxNote(stringResource(note))

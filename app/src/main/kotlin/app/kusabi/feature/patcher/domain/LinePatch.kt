@@ -25,6 +25,8 @@ enum class LinePatch(val onByDefault: Boolean = true) {
     OPEN_LINKS_IN_BROWSER,
     REMOVE_LINK_TRACKING,
     STOP_USAGE_TRACKING,
+    READ_WITHOUT_RECEIPTS(onByDefault = false),
+    KEEP_UNSENT_MESSAGES(onByDefault = false),
 }
 
 interface PatchSelectionRepository {
