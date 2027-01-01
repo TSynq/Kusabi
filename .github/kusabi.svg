@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 346 112" width="346" height="112" role="img" aria-labelledby="title">
+  <title id="title">Kusabi</title>
+  <style>
+    .name { fill: #171519 }
+    @media (prefers-color-scheme: dark) { .name { fill: #F4E9E1 } }
+  </style>
+  <rect x="4" y="10" width="92" height="92" rx="24" fill="#171519"/>
+  <g transform="translate(13 20) scale(3)" stroke-width="1.6" stroke-linejoin="round">
+    <path fill="#F4E9E1" stroke="#F4E9E1" d="M4,3 L8,3 L8,21 L4,21 Z M12.6,14.6 L15.6,11.2 L20.5,21 L15.8,21 Z"/>
+    <path fill="#E4572E" stroke="#E4572E" d="M10.8,13 L14.6,3 L20.5,3 Z"/>
+  </g>
+  <g class="name" fill-rule="evenodd">
+    <path d="M117 29H129V51L148 29H163L141 54L164 83H149L132 62L129 65V83H117Z"/>
+    <path d="M166 43H177V66Q177 74 184 74Q192 74 192 64V43H203V83H192V78Q188 84 180 84Q166 84 166 68Z"/>
+    <path d="M241 47L236 55Q231 51 225 51Q220 51 220 54C220 60 242 56 242 71Q242 84 225 84Q214 84 207 78L212 70Q219 75 225 75Q231 75 231 72C231 66 209 70 209 55Q209 42 225 42Q235 42 241 47Z"/>
+    <path d="M246 46Q254 42 264 42Q281 42 281 58V83H270V79Q266 84 258 84Q244 84 244 71Q244 58 262 58H270Q270 51 263 51Q256 51 249 55ZM270 66H262Q255 66 255 71Q255 75 261 75Q270 75 270 66Z"/>
+    <path d="M288 27H299V48Q304 42 312 42C336 42 336 84 312 84Q304 84 299 78V83H288ZM299 63C299 78 318 78 318 63C318 48 299 48 299 63Z"/>
+    <path d="M334 43H345V83H334Z"/>
+    <circle cx="339.5" cy="31" r="6.5" fill="#E4572E"/>
+  </g>
+</svg>
