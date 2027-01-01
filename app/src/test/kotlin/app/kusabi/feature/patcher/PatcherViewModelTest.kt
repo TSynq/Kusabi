@@ -1,5 +1,6 @@
 package app.kusabi.feature.patcher
 
+import app.kusabi.R
 import app.kusabi.feature.patcher.domain.InvalidSigningKeyBackup
 import app.kusabi.feature.patcher.domain.LinePatch
 import app.kusabi.feature.patcher.domain.LinePatch.HIDE_CHAT_LIST_ADS
@@ -20,6 +21,7 @@ import app.kusabi.feature.patcher.presentation.PatcherUiState.Step
 import app.kusabi.feature.patcher.presentation.PatcherUiState.VersionWarning
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Work
 import app.kusabi.feature.patcher.presentation.PatcherViewModel
+import app.kusabi.feature.patcher.presentation.headline
 import java.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -130,6 +132,15 @@ class PatcherViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `signing key work keeps the normal patch headline`() {
+        viewModel.onIntent(PatcherIntent.Refresh)
+        val ready = state.copy(isPatchedReady = true, canInstall = true)
+        assertEquals(R.string.step_uninstall, ready.copy(work = Work.BACKING_UP_KEY).headline())
+        assertEquals(R.string.step_uninstall, ready.copy(work = Work.RESTORING_KEY).headline())
+        assertEquals(R.string.headline_copying, ready.copy(work = Work.PATCHING).headline())
+    }
 
     @Test
     fun `signing key option follows key presence and modal state`() {

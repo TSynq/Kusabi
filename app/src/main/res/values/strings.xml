@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Kusabi</string>
+    <string name="tab_patch">パッチ</string>
+    <string name="tab_settings">設定</string>
     <string name="target_checking">LINEを確認しています…</string>
     <string name="target_name">LINE</string>
     <string name="line_version">バージョン %1$s</string>
@@ -70,6 +72,7 @@
     <string name="patch_copy_description">コピーを作っても、今入っているLINEやトークは変わりません。</string>
     <string name="update_description">改造されていないLINEのファイルから新しいコピーを作ると、今のLINEに上書きできます。トークはそのまま残ります。</string>
     <string name="replace_modified_description">このLINEはこのKusabi以外で変更されています。新しいコピーを入れるには、今のLINEをいったん削除する必要があります。</string>
+    <string name="replace_modified_restore_key">前に保存した鍵があれば、先に「設定」から読み込むと、トークを残したまま更新できます。</string>
     <string name="patch_terms_warning">改造したLINEの利用は利用規約に反し、アカウントが停止されるおそれがあります。</string>
     <string name="unsupported_version_title">動作未確認のLINEにパッチを当てますか？</string>
     <string name="unsupported_version_warning">LINE %1$s では動作を確認していません。対応バージョン: %2$s。\n\nパッチが失敗したり、パッチ済みのLINEが起動しなかったり、広告が残ったりすることがあります。</string>

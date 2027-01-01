@@ -36,6 +36,7 @@ import app.kusabi.feature.patcher.domain.TargetApp
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Action
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Failure
 import app.kusabi.feature.patcher.presentation.PatcherUiState.SigningKeyAction
+import app.kusabi.feature.patcher.presentation.PatcherUiState.Work
 
 private val ButtonShape = RoundedCornerShape(12.dp)
 
@@ -56,7 +57,10 @@ internal fun PatcherActions(
         if (state.showFileOption) {
             when (state.target) {
                 is TargetApp.Updatable -> Guidance(stringResource(R.string.update_description))
-                is TargetApp.Modified -> Guidance(stringResource(R.string.replace_modified_description))
+                is TargetApp.Modified -> {
+                    Guidance(stringResource(R.string.replace_modified_description))
+                    if (!state.hasSigningKey) Guidance(stringResource(R.string.replace_modified_restore_key))
+                }
                 else -> Unit
             }
             Text(
@@ -122,7 +126,6 @@ internal fun PatcherActions(
 
 @Composable
 internal fun SigningKeyCard(state: PatcherUiState, onSave: () -> Unit, onRestore: () -> Unit) {
-    val action = state.signingKeyAction ?: return
     val shape = RoundedCornerShape(24.dp)
     Surface(
         modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
@@ -130,19 +133,30 @@ internal fun SigningKeyCard(state: PatcherUiState, onSave: () -> Unit, onRestore
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionHeading(R.string.signing_key_title)
-            val (description, label, onClick) = when (action) {
-                SigningKeyAction.SAVE -> Triple(R.string.signing_key_save_description, R.string.signing_key_save, onSave)
-                SigningKeyAction.RESTORE -> Triple(R.string.signing_key_restore_description, R.string.signing_key_restore, onRestore)
+            val (description, label, onClick) = if (state.hasSigningKey) {
+                Triple(R.string.signing_key_save_description, R.string.signing_key_save, onSave)
+            } else {
+                Triple(R.string.signing_key_restore_description, R.string.signing_key_restore, onRestore)
             }
             Guidance(stringResource(description))
-            OutlinedButton(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = ButtonShape) {
+            OutlinedButton(
+                onClick,
+                Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                enabled = state.signingKeyAction != null,
+                shape = ButtonShape,
+            ) {
                 Text(stringResource(label), textAlign = TextAlign.Center)
             }
-            state.signingKeySuccess?.let { success ->
-                val message = when (success) {
+            val message = when (state.work) {
+                Work.BACKING_UP_KEY -> R.string.signing_key_saving
+                Work.RESTORING_KEY -> R.string.signing_key_restoring
+                else -> when (state.signingKeySuccess) {
                     SigningKeyAction.SAVE -> R.string.signing_key_saved
                     SigningKeyAction.RESTORE -> R.string.signing_key_restored
+                    null -> null
                 }
+            }
+            if (message != null) {
                 Text(
                     stringResource(message),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
