@@ -160,7 +160,14 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
             }
             input.splits.forEach {
                 ensureActive()
-                sign(it, it.name)
+                // Installed APKs can be read-only, and the signer keeps that on the copy it has to write to.
+                val writable = patcherFiles.resolveSibling("split.apk")
+                try {
+                    it.copyTo(writable, overwrite = true)
+                    sign(writable, it.name)
+                } finally {
+                    writable.delete()
+                }
             }
             val signedApks = unfinished.listFiles() ?: throw IOException("Cannot read $unfinished")
             unfinished.resolve(PATCH_LIST).writeText(selectedPatches.joinToString("\n") { it.name })
