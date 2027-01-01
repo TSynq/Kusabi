@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kusabi</string>
+    <string name="target_checking">LINEを確認しています…</string>
+    <string name="target_not_installed">LINEがインストールされていません</string>
+    <string name="target_modified">パッチ済みのLINE %1$s が入っています</string>
+    <string name="target_unsupported">LINE %1$s は動作未確認です</string>
+    <string name="target_patchable">LINE %1$s にパッチを当てられます</string>
+    <string name="patch">インストール済みのLINEを使う</string>
+    <string name="patch_file">LINEのファイルを選ぶ</string>
+    <string name="patch_file_description">改造されていないLINEを選んでください。APK、または複数のAPKをまとめたファイル（APKS、APKM、XAPK）が使えます。対応バージョン: %1$s</string>
+    <string name="patch_description">トーク一覧の上の広告を消します。同じ場所に出る誕生日などのお知らせも消えます。\n\nここでは別のコピーを作るだけで、今入っているLINEは変わりません。\n\n改造したLINEの利用は利用規約に反し、アカウントが停止されるおそれがあります。</string>
+    <string name="unsupported_version_title">動作未確認のLINEにパッチを当てますか？</string>
+    <string name="unsupported_version_warning">LINE %1$s では動作を確認していません。対応バージョン: %2$s。\n\nパッチが失敗したり、パッチ済みのLINEが起動しなかったり、広告が残ったりすることがあります。\n\nパッチ済みのLINEを入れるには、先に元のLINEを削除する必要があります。パッチ済みのLINEが動かなくても、バックアップのないトークは失われます。</string>
+    <string name="unsupported_version_confirm">パッチを当てる</string>
+    <string name="uninstall">元のLINEを削除する</string>
+    <string name="uninstall_description">パッチ済みのLINEができました。入れるには、先に元のLINEを削除する必要があります。デュアルメッセンジャーやデュアルアプリ、この端末の別のユーザーにもLINEが入っている場合は、そちらのLINEも削除しないとパッチ済みのLINEを入れられません。\n\n削除する前に、LINEでトークをバックアップし、もう一度ログインできることを確認してください。</string>
+    <string name="uninstall_confirm_title">LINEを削除しますか？</string>
+    <string name="uninstall_confirm_text">この端末にあるLINEのトークやファイルがすべて消えます。元に戻せません。バックアップのないトークは失われます。</string>
+    <string name="uninstall_confirm">削除する</string>
+    <string name="install">パッチ済みのLINEを入れる</string>
+    <string name="install_description">パッチ済みのLINEを入れる準備ができました。</string>
+    <string name="allow_install">インストールを許可する</string>
+    <string name="allow_install_description">パッチ済みのLINEを入れられるように、Androidの設定でKusabiからのアプリのインストールを許可してください。</string>
+    <string name="cancel">やめる</string>
+    <string name="checking_file">ファイルを確認しています…</string>
+    <string name="patching">パッチを当てています… Kusabiを開いたままにしてください。</string>
+    <string name="signing">署名しています… Kusabiを開いたままにしてください。</string>
+    <string name="installing">インストールしています…</string>
+    <string name="failed">失敗しました: %1$s</string>
+    <string name="file_unreadable">ファイルを読み込めませんでした。ダウンロードし直してください。</string>
+    <string name="file_no_base">このファイルには、LINE本体のAPKが1つ入っている必要があります。</string>
+    <string name="file_not_original">LINEの署名が確認できないAPKが含まれています。改造されていないLINEを選んでください。</string>
+    <string name="file_android_too_old">このLINEを使うには、お使いの端末より新しいバージョンのAndroidが必要です。</string>
+    <string name="file_mismatched_apks">別のアプリや別のバージョンのLINEのAPKが含まれています。</string>
+    <string name="file_missing_splits">端末のCPUや画面に必要なファイルが足りません。必要なAPKがそろったLINEのファイルを選んでください。</string>
+    <string name="file_unsupported_abi">このLINEはお使いの端末のCPUに対応していません。</string>
+    <string name="file_duplicate_names">同じ名前の項目が含まれています。別のファイルを選んでください。</string>
+    <string name="file_not_enough_space">パッチ済みのLINEを準備するための空き容量が足りません。空き容量を増やしてからやり直してください。</string>
+</resources>

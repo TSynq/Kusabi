@@ -1,0 +1,29 @@
+package app.kusabi.feature.patcher.domain
+
+enum class PatchStep { PATCHING, SIGNING }
+
+class RejectedPatchFile(val reason: Reason, cause: Throwable? = null) : Exception(cause) {
+    enum class Reason {
+        UNREADABLE, NO_BASE, NOT_ORIGINAL, MISMATCHED_APKS,
+        MISSING_SPLITS, UNSUPPORTED_ABI, DUPLICATE_NAMES, NOT_ENOUGH_SPACE, ANDROID_TOO_OLD,
+    }
+}
+
+class UnsupportedPatchVersion(val version: String) : Exception()
+
+/** The patched copy of the app. It is kept until it is installed, because the original must be removed first. */
+interface PatchedAppRepository {
+    suspend fun exists(): Boolean
+
+    fun canInstall(): Boolean
+
+    /** Creates the patched copy from the chosen file or, with no URI, from the installed app. */
+    suspend fun create(
+        fileUri: String? = null,
+        allowUnsupportedVersion: Boolean = false,
+        onStep: (PatchStep) -> Unit,
+    )
+
+    /** Installs the patched copy, and deletes it afterwards. False if the user cancelled. */
+    suspend fun install(): Boolean
+}

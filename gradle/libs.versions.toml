@@ -1,0 +1,31 @@
+[versions]
+# Must match the Kotlin version that the software.morphe.patches plugin brings.
+kotlin = "2.4.21"
+morphe-patcher = "2.9.2"
+#noinspection GradleDependency
+smali = "a68ae1212f"
+animalsniffer = "2.0.1"
+gummy-bears = "0.16.0"
+activity = "1.13.1"
+# Newer versions need Android SDK 37.1.
+compose-bom = "2026.09.00"
+coroutines = "1.11.0"
+lifecycle = "2.11.1"
+androidx-test-runner = "1.7.0"
+
+[libraries]
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
+# morphe-patcher and the smali version are read by the software.morphe.patches plugin.
+morphe-patcher = { module = "io.github.morpheapp:morphe-patcher", version.ref = "morphe-patcher" }
+android-api-signature = { module = "com.toasttab.android:gummy-bears-api-26", version.ref = "gummy-bears" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
+compose-material3 = { module = "androidx.compose.material3:material3" }
+coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
+lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+
+[plugins]
+animalsniffer = { id = "ru.vyarus.animalsniffer", version.ref = "animalsniffer" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

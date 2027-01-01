@@ -1,0 +1,202 @@
+package app.kusabi.feature.patcher.data
+
+import android.app.ActivityManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import app.kusabi.feature.patcher.domain.PatchStep
+import app.kusabi.feature.patcher.domain.PatchedAppRepository
+import app.kusabi.feature.patcher.domain.RejectedPatchFile
+import app.kusabi.feature.patcher.domain.RejectedPatchFile.Reason
+import app.kusabi.feature.patcher.domain.UnsupportedPatchVersion
+import app.kusabi.patches.line.COMPATIBILITY_LINE
+import app.kusabi.patches.line.ads.hideChatListAdsPatch
+import app.morphe.patcher.Patcher
+import app.morphe.patcher.PatcherConfig
+import app.morphe.patcher.apk.ApkUtils
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+private const val ACTION_INSTALL_STATUS = "app.kusabi.INSTALL_STATUS"
+
+// Shared by all instances, because cancelled work of an old one can still be using the same files.
+private val creation = Mutex()
+
+class LocalPatchedAppRepository(private val context: Context) : PatchedAppRepository {
+    // Not in the cache, which Android can clear between removing the original and installing this.
+    private val output = context.filesDir.resolve("patched")
+    private val inputCache = context.cacheDir.resolve("patch-input")
+    private val unfinished = context.filesDir.resolve("patched.tmp")
+    private val patcherFiles = context.cacheDir.resolve("patcher")
+
+    // shortcut: the key only exists in this app, add a backup before users need to reinstall Kusabi
+    private val signingKey = ApkUtils.KeyStoreDetails(
+        keyStore = context.filesDir.resolve("signing.keystore"),
+        alias = "kusabi",
+        // Only this app can read the file, so the password protects nothing.
+        password = "kusabi",
+    )
+
+    override suspend fun exists() = withContext(Dispatchers.IO) { output.exists() }
+
+    override fun canInstall() = context.packageManager.canRequestPackageInstalls()
+
+    override suspend fun create(fileUri: String?, allowUnsupportedVersion: Boolean, onStep: (PatchStep) -> Unit) {
+        creation.withLock {
+            try {
+                val input = withContext(Dispatchers.IO) {
+                    check(!output.exists())
+                    if (fileUri == null) {
+                        installedInput(allowUnsupportedVersion)
+                    } else {
+                        DownloadedPatchSource(context, inputCache).read(fileUri, allowUnsupportedVersion)
+                    }
+                }
+                patch(input, onStep)
+            } finally {
+                if (fileUri != null) withContext(Dispatchers.IO + NonCancellable) {
+                    inputCache.deleteRecursively()
+                }
+            }
+        }
+    }
+
+    private fun installedInput(allowUnsupportedVersion: Boolean): PatchInput {
+        val info = context.packageManager.getPackageInfo(TARGET_PACKAGE, PackageManager.GET_SIGNING_CERTIFICATES)
+        if (!info.isOriginal()) throw RejectedPatchFile(Reason.NOT_ORIGINAL)
+        val app = info.applicationInfo ?: throw RejectedPatchFile(Reason.UNREADABLE)
+        val version = info.versionName.orEmpty()
+        if (!allowUnsupportedVersion && !COMPATIBILITY_LINE.supports(version)) {
+            throw UnsupportedPatchVersion(version)
+        }
+        return PatchInput(File(app.sourceDir), app.splitSourceDirs.orEmpty().map(::File))
+    }
+
+    private suspend fun patch(input: PatchInput, onStep: (PatchStep) -> Unit) = withContext(Dispatchers.Default) {
+        unfinished.deleteRecursively()
+        if (!unfinished.mkdirs()) throw IOException("Cannot create $unfinished")
+        try {
+            onStep(PatchStep.PATCHING)
+            val patchedBase = patcherFiles.resolveSibling("patched-base.apk")
+            try {
+                Patcher(PatcherConfig(input.base, patcherFiles)).use { patcher ->
+                    patcher += setOf(hideChatListAdsPatch)
+                    patcher().collect { result -> result.exception?.let { throw it } }
+                    patcher.writeApk(patchedBase)
+                }
+
+                onStep(PatchStep.SIGNING)
+                // Android only installs the files together if all of them have the same signature.
+                sign(patchedBase, input.base.name)
+            } finally {
+                patchedBase.delete()
+                patcherFiles.deleteRecursively()
+            }
+            input.splits.forEach {
+                ensureActive()
+                sign(it, it.name)
+            }
+            val signedApks = unfinished.listFiles() ?: throw IOException("Cannot read $unfinished")
+            requireInstallSpace(unfinished.usableSpace, signedApks.map { it.length() })
+            ensureActive()
+            if (!unfinished.renameTo(output)) throw IOException("Cannot create $output")
+        } finally {
+            unfinished.deleteRecursively()
+        }
+        Unit
+    }
+
+    private fun sign(apk: File, name: String) =
+        ApkUtils.signApk(apk, unfinished.resolve(name), signingKey.alias, signingKey)
+
+    override suspend fun install(): Boolean = creation.withLock {
+        withContext(Dispatchers.IO) { installCopy() }
+    }
+
+    private suspend fun installCopy(): Boolean {
+        val installer = context.packageManager.packageInstaller
+        // Left by a killed process. One that cannot be removed must not block installing.
+        installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        params.setAppPackageName(TARGET_PACKAGE)
+
+        val statuses = Channel<Intent>(Channel.UNLIMITED)
+        val sessionId = installer.createSession(params)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) == sessionId) statuses.trySend(intent)
+            }
+        }
+        var registered = false
+        return try {
+            ContextCompat.registerReceiver(
+                context, receiver, IntentFilter(ACTION_INSTALL_STATUS), ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            registered = true
+            installer.openSession(sessionId).use { session ->
+                output.listFiles().orEmpty().forEach { apk ->
+                    session.openWrite(apk.name, 0, apk.length()).use { out ->
+                        apk.inputStream().use { it.copyTo(out) }
+                        session.fsync(out)
+                    }
+                }
+                val status = PendingIntent.getBroadcast(
+                    context,
+                    sessionId,
+                    Intent(ACTION_INSTALL_STATUS).setPackage(context.packageName),
+                    // Mutable, because Android adds the status to it.
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+                )
+                currentCoroutineContext().ensureActive()
+                session.commit(status.intentSender)
+            }
+            val installed = awaitInstalled(statuses)
+            if (installed) {
+                if (!output.renameTo(unfinished)) throw IOException("Cannot move $output")
+                unfinished.deleteRecursively()
+            }
+            installed
+        } finally {
+            // Fails if the session is already finished.
+            runCatching { installer.abandonSession(sessionId) }
+            if (registered) context.unregisterReceiver(receiver)
+        }
+    }
+
+    private suspend fun awaitInstalled(statuses: Channel<Intent>): Boolean {
+        for (intent in statuses) {
+            when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+                PackageInstaller.STATUS_SUCCESS -> return true
+                PackageInstaller.STATUS_FAILURE_ABORTED -> return false
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                    val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)!!
+                    val process = ActivityManager.RunningAppProcessInfo()
+                    ActivityManager.getMyMemoryState(process)
+                    while (process.importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+                        delay(100)
+                        ActivityManager.getMyMemoryState(process)
+                    }
+                    currentCoroutineContext().ensureActive()
+                    context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                else -> throw IOException(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+            }
+        }
+        return false
+    }
+}
