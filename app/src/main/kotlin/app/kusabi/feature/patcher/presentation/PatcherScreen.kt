@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.kusabi.R
 import app.kusabi.feature.patcher.domain.TargetApp
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Action
+import app.kusabi.feature.patcher.presentation.PatcherUiState.Work
 
 @Composable
 fun PatcherScreen(viewModel: PatcherViewModel) {
@@ -53,6 +54,14 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
     var confirmUninstall by rememberSaveable { mutableStateOf(false) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.onIntent(PatcherIntent.PatchFile(it.toString())) }
+    }
+    val backupCreator = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        uri?.let { viewModel.onIntent(PatcherIntent.BackUpSigningKey(it.toString())) }
+    }
+    val backupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.onIntent(PatcherIntent.RestoreSigningKey(it.toString())) }
     }
 
     // LINE can be installed, updated or removed while Kusabi is in the background.
@@ -116,6 +125,11 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
                     onUninstall = { confirmUninstall = true },
                     onDiscard = { viewModel.onIntent(PatcherIntent.RequestDiscard) },
                 )
+                SigningKeyCard(
+                    state,
+                    onSave = { backupCreator.launch("kusabi-signing-key.keystore") },
+                    onRestore = { backupPicker.launch(arrayOf("*/*")) },
+                )
             }
         }
     }
@@ -162,6 +176,8 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
 }
 
 private fun PatcherUiState.headline(): Int = when {
+    work == Work.BACKING_UP_KEY -> R.string.signing_key_saving
+    work == Work.RESTORING_KEY -> R.string.signing_key_restoring
     target == null -> R.string.target_checking
     isFinished -> R.string.headline_done
     work != null -> when (work) {

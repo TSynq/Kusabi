@@ -214,7 +214,7 @@ internal fun PatchSteps(state: PatcherUiState) {
                 done = state.isStepDone(step),
                 skipped = step == Step.UNINSTALL && state.skipsUninstall,
                 current = current,
-                work = state.work.takeIf { current },
+                work = state.work.takeIf { current && it != Work.BACKING_UP_KEY && it != Work.RESTORING_KEY },
             )
         }
         if (state.currentStep == Step.COPY) {
@@ -301,6 +301,8 @@ private fun Work.label() = when (this) {
     Work.SIGNING -> R.string.signing
     Work.INSTALLING -> R.string.installing
     Work.DISCARDING -> R.string.discarding
+    Work.BACKING_UP_KEY -> R.string.signing_key_saving
+    Work.RESTORING_KEY -> R.string.signing_key_restoring
 }
 
 @Composable

@@ -4,6 +4,7 @@ import app.kusabi.patches.line.COMPATIBILITY_LINE
 import app.kusabi.patches.line.calls
 import app.kusabi.patches.line.code
 import app.kusabi.patches.line.configParser
+import app.kusabi.patches.line.hideSettingsItems
 import app.kusabi.patches.line.reference
 import app.kusabi.patches.line.requireSingle
 import app.kusabi.patches.line.zeroConfigValue
@@ -61,7 +62,7 @@ private object MediaViewerPromotion : Fingerprint(
 
 val hidePremiumPromotionsPatch = patch(
     name = "Hide Premium promotions",
-    description = "Hides the automatic Premium popups, the Premium section on Home, the sticker shop promotion, the album tooltip, picker chip, and album and backup banners in the chat media viewer.",
+    description = "Hides the automatic Premium popups, the Premium section on Home, the Premium item in the settings, the sticker shop promotion, the album tooltip, picker chip, and album and backup banners in the chat media viewer.",
 ) {
     compatibleWith(COMPATIBILITY_LINE)
     execute {
@@ -69,6 +70,7 @@ val hidePremiumPromotionsPatch = patch(
             it.returnType == "Z" && it.parameterTypes.isEmpty()
         }.returnEarly(false)
         HomePremiumSection.method.returnEarly(null)
+        hideSettingsItems("MyLypPremium")
         stickerShopConfig.method.zeroConfigValue(STICKER_SHOP)
         AlbumTooltipSeen.method.returnEarly(true)
         albumPromotionConfig.method.zeroConfigValue(PICKER_CHIP)

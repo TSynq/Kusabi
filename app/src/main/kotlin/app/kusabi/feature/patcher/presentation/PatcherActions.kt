@@ -1,5 +1,6 @@
 package app.kusabi.feature.patcher.presentation
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +35,7 @@ import app.kusabi.feature.patcher.domain.RejectedPatchFile.Reason
 import app.kusabi.feature.patcher.domain.TargetApp
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Action
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Failure
+import app.kusabi.feature.patcher.presentation.PatcherUiState.SigningKeyAction
 
 private val ButtonShape = RoundedCornerShape(12.dp)
 
@@ -119,6 +121,39 @@ internal fun PatcherActions(
 }
 
 @Composable
+internal fun SigningKeyCard(state: PatcherUiState, onSave: () -> Unit, onRestore: () -> Unit) {
+    val action = state.signingKeyAction ?: return
+    val shape = RoundedCornerShape(24.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+        shape = shape,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionHeading(R.string.signing_key_title)
+            val (description, label, onClick) = when (action) {
+                SigningKeyAction.SAVE -> Triple(R.string.signing_key_save_description, R.string.signing_key_save, onSave)
+                SigningKeyAction.RESTORE -> Triple(R.string.signing_key_restore_description, R.string.signing_key_restore, onRestore)
+            }
+            Guidance(stringResource(description))
+            OutlinedButton(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = ButtonShape) {
+                Text(stringResource(label), textAlign = TextAlign.Center)
+            }
+            state.signingKeySuccess?.let { success ->
+                val message = when (success) {
+                    SigningKeyAction.SAVE -> R.string.signing_key_saved
+                    SigningKeyAction.RESTORE -> R.string.signing_key_restored
+                }
+                Text(
+                    stringResource(message),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PrimaryAction(label: Int, onClick: () -> Unit, enabled: Boolean = true) {
     Button(onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = enabled, shape = ButtonShape) {
         Text(stringResource(label), textAlign = TextAlign.Center)
@@ -134,6 +169,8 @@ private fun Guidance(text: String) {
 internal fun PatcherError(error: Failure) {
     val message = when (error) {
         is Failure.File -> stringResource(error.reason.label())
+        Failure.InvalidBackup -> stringResource(R.string.signing_key_invalid)
+        Failure.SigningKey -> stringResource(R.string.signing_key_failed)
         is Failure.Other -> stringResource(R.string.failed, error.message)
     }
     WarningCard(

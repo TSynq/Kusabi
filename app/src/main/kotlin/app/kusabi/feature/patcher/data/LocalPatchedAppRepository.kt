@@ -73,7 +73,7 @@ private fun LinePatch.morphePatch() = when (this) {
 }
 
 // Shared by all instances, because cancelled work of an old one can still be using the same files.
-private val creation = Mutex()
+internal val creation = Mutex()
 
 class LocalPatchedAppRepository(private val context: Context) : PatchedAppRepository {
     // Not in the cache, which Android can clear between removing the original and installing this.

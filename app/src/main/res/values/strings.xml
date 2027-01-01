@@ -36,7 +36,7 @@
     <string name="patch_wallet_ads">ウォレットの広告を消す</string>
     <string name="patch_wallet_ads_note">ウォレットの広告を消します。LINE自身のキャンペーンなどは残ることがあります。</string>
     <string name="patch_premium_promotions">LYPプレミアムの案内を減らす</string>
-    <string name="patch_premium_promotions_note">自動で出るポップアップと、ホーム、アルバム、写真・動画、スタンプの画面に出る案内を消します。ほかの案内は残ることがあります。</string>
+    <string name="patch_premium_promotions_note">自動で出るポップアップと、ホーム、アルバム、写真・動画、スタンプの画面に出る案内を消します。設定の「LYPプレミアム」も消えるので、プレミアムに入っている人はオフにしてください。ほかの案内は残ることがあります。</string>
     <string name="patch_news_tab">ニュースタブを隠す</string>
     <string name="patch_news_tab_note">画面下のニュースタブを隠します。</string>
     <string name="patch_wallet_tab">ウォレットタブを隠す</string>
@@ -48,7 +48,7 @@
     <string name="patch_tab_labels">タブの名前を隠す</string>
     <string name="patch_tab_labels_note">画面下のタブはアイコンだけ表示します。</string>
     <string name="patch_ai_buttons">AIボタンを隠す</string>
-    <string name="patch_ai_buttons_note">検索欄のそばに出るAIとAIペットのボタンを隠します。</string>
+    <string name="patch_ai_buttons_note">検索欄のそばに出るAIとAIペットのボタンと、設定のAgent iの項目を隠します。</string>
     <string name="patch_ai_talk_suggestions">トークのAI提案を隠す</string>
     <string name="patch_ai_talk_suggestions_note">トーク画面に出るLINE AIの提案を隠します。</string>
     <string name="patch_open_links_in_browser">ウェブのリンクをブラウザで開く</string>
@@ -108,4 +108,15 @@
     <string name="file_unsupported_abi">このLINEはお使いの端末のCPUに対応していません。</string>
     <string name="file_duplicate_names">同じ名前の項目が含まれています。別のファイルを選んでください。</string>
     <string name="file_not_enough_space">パッチ済みのLINEを準備するための空き容量が足りません。空き容量を増やしてからやり直してください。</string>
+    <string name="signing_key_title">更新用の鍵</string>
+    <string name="signing_key_save_description">パッチ済みのLINEを、トークを残したまま更新するために必要な鍵です。Androidのバックアップがオンなら自動で保存され、Kusabiを入れ直したときに戻ります。すぐに保存されないこともあるので、Kusabiを消す前にはファイルにも保存してください。保存したファイルは人に渡さないでください。</string>
+    <string name="signing_key_save">鍵をファイルに保存</string>
+    <string name="signing_key_restore_description">初めて使う場合は必要ありません。Kusabiを入れ直して鍵が自動で戻らなかったときは、コピーを作る前に、保存した鍵のファイルを読み込んでください。</string>
+    <string name="signing_key_restore">保存した鍵を読み込む</string>
+    <string name="signing_key_saved">鍵を保存しました。</string>
+    <string name="signing_key_restored">鍵を読み込みました。</string>
+    <string name="signing_key_invalid">鍵のファイルとして読み込めませんでした。Kusabiで保存したファイルを選んでください。</string>
+    <string name="signing_key_failed">鍵の保存または読み込みができませんでした。</string>
+    <string name="signing_key_saving">鍵を保存しています…</string>
+    <string name="signing_key_restoring">鍵を読み込んでいます…</string>
 </resources>

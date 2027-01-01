@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.kusabi.feature.patcher.data.InstalledTargetAppRepository
 import app.kusabi.feature.patcher.data.LocalPatchedAppRepository
+import app.kusabi.feature.patcher.data.LocalSigningKeyRepository
 import app.kusabi.feature.patcher.data.StoredPatchSelectionRepository
 import app.kusabi.feature.patcher.presentation.PatcherScreen
 import app.kusabi.feature.patcher.presentation.PatcherViewModel
@@ -23,6 +24,7 @@ class MainActivity : ComponentActivity() {
                     InstalledTargetAppRepository(applicationContext),
                     LocalPatchedAppRepository(applicationContext),
                     StoredPatchSelectionRepository(applicationContext),
+                    LocalSigningKeyRepository(applicationContext),
                 )
             }
         }

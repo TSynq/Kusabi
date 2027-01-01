@@ -3,11 +3,13 @@ package app.kusabi.feature.patcher.presentation
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.kusabi.feature.patcher.domain.InvalidSigningKeyBackup
 import app.kusabi.feature.patcher.domain.LinePatch
 import app.kusabi.feature.patcher.domain.PatchSelectionRepository
 import app.kusabi.feature.patcher.domain.PatchStep
 import app.kusabi.feature.patcher.domain.PatchedAppRepository
 import app.kusabi.feature.patcher.domain.RejectedPatchFile
+import app.kusabi.feature.patcher.domain.SigningKeyRepository
 import app.kusabi.feature.patcher.domain.TargetApp
 import app.kusabi.feature.patcher.domain.TargetAppRepository
 import app.kusabi.feature.patcher.domain.UnsupportedPatchVersion
@@ -31,8 +33,12 @@ data class PatcherUiState(
     val error: Failure? = null,
     val versionWarning: VersionWarning? = null,
     val showDiscardConfirmation: Boolean = false,
+    val hasSigningKey: Boolean = false,
+    val signingKeySuccess: SigningKeyAction? = null,
 ) {
-    enum class Work { CHECKING_FILE, PATCHING, SIGNING, INSTALLING, DISCARDING }
+    enum class Work { CHECKING_FILE, PATCHING, SIGNING, INSTALLING, DISCARDING, BACKING_UP_KEY, RESTORING_KEY }
+
+    enum class SigningKeyAction { SAVE, RESTORE }
 
     enum class Step { COPY, UNINSTALL, INSTALL }
 
@@ -40,8 +46,20 @@ data class PatcherUiState(
 
     sealed interface Failure {
         data class File(val reason: RejectedPatchFile.Reason) : Failure
+        data object InvalidBackup : Failure
+        data object SigningKey : Failure
         data class Other(val message: String) : Failure
     }
+
+    internal val canHandleSigningKeyFile: Boolean
+        get() = work == null && versionWarning == null && !showDiscardConfirmation
+
+    val signingKeyAction: SigningKeyAction?
+        get() = when {
+            target == null || !canHandleSigningKeyFile -> null
+            hasSigningKey -> SigningKeyAction.SAVE
+            else -> SigningKeyAction.RESTORE
+        }
 
     val canTogglePatches: Boolean
         get() = target != null && work == null && versionWarning == null && !isPatchedReady
@@ -95,6 +113,8 @@ sealed interface PatcherIntent {
     data object Patch : PatcherIntent
     data class TogglePatch(val patch: LinePatch) : PatcherIntent
     data class PatchFile(val uri: String) : PatcherIntent
+    data class BackUpSigningKey(val uri: String) : PatcherIntent
+    data class RestoreSigningKey(val uri: String) : PatcherIntent
     data object ConfirmUnsupportedVersion : PatcherIntent
     data object CancelUnsupportedVersion : PatcherIntent
     data object Install : PatcherIntent
@@ -107,6 +127,7 @@ class PatcherViewModel(
     private val targetApps: TargetAppRepository,
     private val patchedApps: PatchedAppRepository,
     private val patchSelection: PatchSelectionRepository,
+    private val signingKeys: SigningKeyRepository,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(PatcherUiState(targetApps.supportedVersions, patchSelection.load()))
     val uiState: StateFlow<PatcherUiState> = _uiState.asStateFlow()
@@ -156,6 +177,8 @@ class PatcherViewModel(
                     patchFile(intent.uri)
                 }
             }
+            is PatcherIntent.BackUpSigningKey -> signingKeyFile(PatcherUiState.SigningKeyAction.SAVE, intent.uri)
+            is PatcherIntent.RestoreSigningKey -> signingKeyFile(PatcherUiState.SigningKeyAction.RESTORE, intent.uri)
             PatcherIntent.Install -> if (_uiState.value.action == PatcherUiState.Action.INSTALL &&
                 !_uiState.value.showDiscardConfirmation
             ) {
@@ -173,6 +196,22 @@ class PatcherViewModel(
 
     private fun patchFile(uri: String) {
         if (_uiState.value.canChooseFile) patch(uri)
+    }
+
+    private fun signingKeyFile(action: PatcherUiState.SigningKeyAction, uri: String) {
+        val state = _uiState.value
+        // A picker result can arrive before the first refresh after process recreation.
+        if (!state.canHandleSigningKeyFile || (state.target != null && state.signingKeyAction != action)) return
+        val first = when (action) {
+            PatcherUiState.SigningKeyAction.SAVE -> PatcherUiState.Work.BACKING_UP_KEY
+            PatcherUiState.SigningKeyAction.RESTORE -> PatcherUiState.Work.RESTORING_KEY
+        }
+        work(first, signingKeyAction = action) {
+            when (action) {
+                PatcherUiState.SigningKeyAction.SAVE -> signingKeys.backUp(uri)
+                PatcherUiState.SigningKeyAction.RESTORE -> signingKeys.restore(uri)
+            }
+        }
     }
 
     private fun patch(uri: String?, allowUnsupportedVersion: Boolean = false) {
@@ -197,6 +236,7 @@ class PatcherViewModel(
         val isPatchedReady = readyPatches != null
         val canInstall = isPatchedReady && patchedApps.canInstall()
         val selectedPatches = readyPatches ?: patchSelection.load()
+        val hasSigningKey = signingKeys.exists()
         _uiState.update { state ->
             val warning = state.versionWarning?.takeUnless {
                 isPatchedReady || selectedPatches.isEmpty() ||
@@ -204,15 +244,22 @@ class PatcherViewModel(
             }
             val refreshed = state.copy(
                 target = target, isPatchedReady = isPatchedReady, canInstall = canInstall, versionWarning = warning,
-                selectedPatches = selectedPatches,
+                selectedPatches = selectedPatches, hasSigningKey = hasSigningKey,
             )
             refreshed.copy(showDiscardConfirmation = refreshed.showDiscardConfirmation && refreshed.canDiscard)
         }
     }
 
-    private fun work(first: PatcherUiState.Work, fileUri: String? = null, block: suspend () -> Unit) {
+    private fun work(
+        first: PatcherUiState.Work,
+        fileUri: String? = null,
+        signingKeyAction: PatcherUiState.SigningKeyAction? = null,
+        block: suspend () -> Unit,
+    ) {
         refreshJob?.cancel()
-        _uiState.update { it.copy(work = first, error = null, versionWarning = null, showDiscardConfirmation = false) }
+        _uiState.update {
+            it.copy(work = first, error = null, versionWarning = null, showDiscardConfirmation = false, signingKeySuccess = null)
+        }
         viewModelScope.launch {
             var warning: PatcherUiState.VersionWarning? = null
             val error = try {
@@ -225,13 +272,26 @@ class PatcherViewModel(
                 null
             } catch (e: RejectedPatchFile) {
                 PatcherUiState.Failure.File(e.reason)
+            } catch (_: InvalidSigningKeyBackup) {
+                PatcherUiState.Failure.InvalidBackup
             } catch (e: Throwable) {
-                // Throwable, because running out of memory is the most likely failure and is an Error.
-                Log.e("Kusabi", "$first failed", e)
-                PatcherUiState.Failure.Other(e.message ?: e.toString())
+                if (signingKeyAction != null) {
+                    // The message can contain the location of the backup.
+                    Log.e("Kusabi", "$first failed: ${e.javaClass.name}")
+                    PatcherUiState.Failure.SigningKey
+                } else {
+                    // Throwable, because running out of memory is the most likely failure and is an Error.
+                    Log.e("Kusabi", "$first failed", e)
+                    PatcherUiState.Failure.Other(e.message ?: e.toString())
+                }
             }
             refresh()
-            _uiState.update { it.copy(work = null, error = error, versionWarning = warning) }
+            _uiState.update {
+                it.copy(
+                    work = null, error = error, versionWarning = warning,
+                    signingKeySuccess = signingKeyAction.takeIf { error == null },
+                )
+            }
         }
     }
 }

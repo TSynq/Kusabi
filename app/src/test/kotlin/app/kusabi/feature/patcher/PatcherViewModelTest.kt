@@ -1,5 +1,6 @@
 package app.kusabi.feature.patcher
 
+import app.kusabi.feature.patcher.domain.InvalidSigningKeyBackup
 import app.kusabi.feature.patcher.domain.LinePatch
 import app.kusabi.feature.patcher.domain.LinePatch.HIDE_CHAT_LIST_ADS
 import app.kusabi.feature.patcher.domain.PatchSelectionRepository
@@ -7,16 +8,19 @@ import app.kusabi.feature.patcher.domain.PatchStep
 import app.kusabi.feature.patcher.domain.PatchedAppRepository
 import app.kusabi.feature.patcher.domain.RejectedPatchFile
 import app.kusabi.feature.patcher.domain.RejectedPatchFile.Reason
+import app.kusabi.feature.patcher.domain.SigningKeyRepository
 import app.kusabi.feature.patcher.domain.TargetApp
 import app.kusabi.feature.patcher.domain.TargetAppRepository
 import app.kusabi.feature.patcher.domain.UnsupportedPatchVersion
 import app.kusabi.feature.patcher.presentation.PatcherIntent
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Action
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Failure
+import app.kusabi.feature.patcher.presentation.PatcherUiState.SigningKeyAction
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Step
 import app.kusabi.feature.patcher.presentation.PatcherUiState.VersionWarning
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Work
 import app.kusabi.feature.patcher.presentation.PatcherViewModel
+import java.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -47,6 +51,10 @@ class PatcherViewModelTest {
     private var creationGate: CompletableDeferred<Unit>? = null
     private var installationGate: CompletableDeferred<Unit>? = null
     private var discardCalls = 0
+    private var hasSigningKey = false
+    private var signingKeyFailure: Throwable? = null
+    private val signingKeyUris = mutableListOf<String>()
+    private var signingKeyGate: CompletableDeferred<Unit>? = null
 
     private val viewModel: PatcherViewModel by lazy {
         PatcherViewModel(
@@ -97,6 +105,22 @@ class PatcherViewModelTest {
                     savedSelection = selected
                 }
             },
+            object : SigningKeyRepository {
+                override suspend fun exists() = hasSigningKey
+
+                override suspend fun backUp(uri: String) {
+                    signingKeyUris += uri
+                    signingKeyGate?.await()
+                    signingKeyFailure?.let { throw it }
+                }
+
+                override suspend fun restore(uri: String) {
+                    signingKeyUris += uri
+                    signingKeyFailure?.let { throw it }
+                    hasSigningKey = true
+                    installed = TargetApp.Updatable("1")
+                }
+            },
         )
     }
     private val state get() = viewModel.uiState.value
@@ -106,6 +130,111 @@ class PatcherViewModelTest {
 
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `signing key option follows key presence and modal state`() {
+        assertNull(state.signingKeyAction)
+        installed = TargetApp.Unsupported("2")
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(SigningKeyAction.RESTORE, state.signingKeyAction)
+        viewModel.onIntent(PatcherIntent.BackUpSigningKey("content://save"))
+        viewModel.onIntent(PatcherIntent.Patch)
+        assertNull(state.signingKeyAction)
+        viewModel.onIntent(PatcherIntent.RestoreSigningKey("content://restore"))
+        viewModel.onIntent(PatcherIntent.CancelUnsupportedVersion)
+        hasSigningKey = true
+        patched = true
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(SigningKeyAction.SAVE, state.signingKeyAction)
+        viewModel.onIntent(PatcherIntent.RestoreSigningKey("content://restore"))
+        viewModel.onIntent(PatcherIntent.RequestDiscard)
+        assertNull(state.signingKeyAction)
+        viewModel.onIntent(PatcherIntent.BackUpSigningKey("content://save"))
+        assertTrue(signingKeyUris.isEmpty())
+    }
+
+    @Test
+    fun `backup success is cleared when the next backup starts and failure hides provider details`() {
+        hasSigningKey = true
+        viewModel.onIntent(PatcherIntent.Refresh)
+        val uri = "content://save"
+        viewModel.onIntent(PatcherIntent.BackUpSigningKey(uri))
+        assertEquals(SigningKeyAction.SAVE, state.signingKeySuccess)
+        assertNull(state.error)
+
+        val gate = CompletableDeferred<Unit>()
+        signingKeyGate = gate
+        signingKeyFailure = IOException(uri)
+        viewModel.onIntent(PatcherIntent.BackUpSigningKey(uri))
+        try {
+            assertEquals(Work.BACKING_UP_KEY, state.work)
+            assertNull(state.signingKeySuccess)
+            assertNull(state.signingKeyAction)
+            viewModel.onIntent(PatcherIntent.Patch)
+            viewModel.onIntent(PatcherIntent.BackUpSigningKey("content://another"))
+            assertTrue(createAgreements.isEmpty())
+            assertEquals(listOf(uri, uri), signingKeyUris)
+        } finally {
+            gate.complete(Unit)
+        }
+        assertEquals(Failure.SigningKey, state.error)
+        assertNull(state.signingKeySuccess)
+    }
+
+    @Test
+    fun `invalid restore is shown and a successful retry refreshes the installed LINE`() {
+        installed = TargetApp.Modified("1")
+        viewModel.onIntent(PatcherIntent.Refresh)
+        val intent = PatcherIntent.RestoreSigningKey("content://restore")
+        signingKeyFailure = InvalidSigningKeyBackup()
+        viewModel.onIntent(intent)
+        assertEquals(Failure.InvalidBackup, state.error)
+        assertNull(state.signingKeySuccess)
+        assertEquals(SigningKeyAction.RESTORE, state.signingKeyAction)
+
+        signingKeyFailure = null
+        viewModel.onIntent(intent)
+        assertNull(state.error)
+        assertEquals(SigningKeyAction.RESTORE, state.signingKeySuccess)
+        assertEquals(SigningKeyAction.SAVE, state.signingKeyAction)
+        assertEquals(TargetApp.Updatable("1"), state.target)
+    }
+
+    @Test
+    fun `restore picker result works before the target is known`() {
+        assertNull(state.target)
+        val uri = "content://restore"
+        viewModel.onIntent(PatcherIntent.RestoreSigningKey(uri))
+        assertEquals(listOf(uri), signingKeyUris)
+        assertEquals(SigningKeyAction.RESTORE, state.signingKeySuccess)
+    }
+
+    @Test
+    fun `backup picker result works before the target is known`() {
+        hasSigningKey = true
+        assertNull(state.target)
+        val uri = "content://save"
+        viewModel.onIntent(PatcherIntent.BackUpSigningKey(uri))
+        assertEquals(listOf(uri), signingKeyUris)
+        assertEquals(SigningKeyAction.SAVE, state.signingKeySuccess)
+    }
+
+    @Test
+    fun `signing key picker results are ignored while patching`() {
+        val gate = CompletableDeferred<Unit>()
+        creationGate = gate
+        viewModel.onIntent(PatcherIntent.Refresh)
+        viewModel.onIntent(PatcherIntent.Patch)
+        try {
+            assertEquals(Work.PATCHING, state.work)
+            assertNull(state.signingKeyAction)
+            viewModel.onIntent(PatcherIntent.BackUpSigningKey("content://save"))
+            viewModel.onIntent(PatcherIntent.RestoreSigningKey("content://restore"))
+            assertTrue(signingKeyUris.isEmpty())
+        } finally {
+            gate.complete(Unit)
+        }
+    }
 
     @Test
     fun `leads from the original to the patched app`() {

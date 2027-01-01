@@ -4,6 +4,7 @@ import app.kusabi.patches.line.COMPATIBILITY_LINE
 import app.kusabi.patches.line.calls
 import app.kusabi.patches.line.code
 import app.kusabi.patches.line.configParser
+import app.kusabi.patches.line.hideSettingsItems
 import app.kusabi.patches.line.keyIndex
 import app.kusabi.patches.line.reference
 import app.morphe.patcher.Fingerprint
@@ -46,10 +47,14 @@ private fun talkSuggestionSupport(getter: MethodReference) = Fingerprint(
 
 val hideAiButtonsPatch = patch(
     name = "Hide AI buttons",
-    description = "Hides the AI and AI Pet buttons next to the main search bar.",
+    description = "Hides the AI and AI Pet buttons next to the main search bar, and the Agent i items in the settings.",
 ) {
     compatibleWith(COMPATIBILITY_LINE)
-    execute { AiEntryBinding.method.returnEarly() }
+    execute {
+        AiEntryBinding.method.returnEarly()
+        // LINE has two items with this id, and shows the one that fits the account.
+        hideSettingsItems("AiSubscription", count = 2)
+    }
 }
 
 val hideAiTalkSuggestionsPatch = patch(
