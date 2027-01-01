@@ -68,7 +68,6 @@
     <string name="installing">インストール中</string>
     <string name="discarding">コピーを削除中</string>
     <string name="keep_open">Kusabiを開いたままにしてください</string>
-    <string name="discard">作ったコピーを捨てる</string>
     <string name="discard_confirm_title">作ったコピーを捨てますか？</string>
     <string name="discard_confirm_text">作ったコピーが削除されます。もう一度使うには、コピーを作り直してください。</string>
     <string name="discard_confirm_no_line">作ったコピーが削除されます。コピーを作り直すには、LINEのファイルが必要です。</string>

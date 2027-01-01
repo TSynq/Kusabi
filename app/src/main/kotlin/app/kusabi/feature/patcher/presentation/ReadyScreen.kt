@@ -91,7 +91,7 @@ internal fun ReadyScreen(
                 PrimaryAction(R.string.install, onInstall)
             }
             TextButton(onDiscard, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = ButtonShape) {
-                Text(stringResource(R.string.discard), color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.cancel), color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         }
     }
