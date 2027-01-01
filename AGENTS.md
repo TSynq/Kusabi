@@ -27,12 +27,13 @@ Each feature is `app.kusabi.feature.<name>` with three layers:
 `feature/patcher` today:
 - `TargetAppRepository` / `InstalledTargetAppRepository`: which LINE is installed, and whether it is original and supported.
 - `PatchedAppRepository` / `LocalPatchedAppRepository`: creates, keeps and installs the patched copy. The copy is in `filesDir/patched`, complete as soon as that folder exists (written to `patched.tmp`, then renamed).
+- `OriginalAppRepository` / `LocalOriginalAppRepository`: keeps the original LINE files for future patching in `filesDir/original` (written to `original.tmp`, then renamed).
 - `SigningKeyRepository` / `LocalSigningKeyRepository`: saves the key to a file the user picks, and restores it only when Kusabi has no key.
 - `COMPATIBILITY_LINE` in `patches` is the only source for LINE's package name, signatures and supported versions.
 
 ## Must stay true
 
-- Uninstalling LINE destroys the user's chats. Never offer it before a complete, installable patched copy exists, and never delete that copy before it is installed, unless the user confirms discarding it.
+- Uninstalling LINE destroys the user's chats. Never offer it before a complete, installable patched copy exists, and never delete that copy before it is installed, unless the user confirms discarding it or cancels while the original is still installed.
 - All split APKs of one app need the same signature.
 - `signing.keystore` is never overwritten or deleted: without it, patched LINE cannot be updated.
 - Android's backup holds only `signing.keystore`, and only when it is end-to-end encrypted (`data_extraction_rules.xml`): its password is public.

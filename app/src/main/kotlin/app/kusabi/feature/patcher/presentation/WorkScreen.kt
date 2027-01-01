@@ -121,6 +121,7 @@ private fun Work.label() = when (this) {
     Work.SIGNING -> R.string.signing
     Work.INSTALLING -> R.string.installing
     Work.DISCARDING -> R.string.discarding
+    Work.CHANGING_ORIGINAL_SETTING -> R.string.keep_original
     Work.BACKING_UP_KEY -> R.string.signing_key_saving
     Work.RESTORING_KEY -> R.string.signing_key_restoring
 }

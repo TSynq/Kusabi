@@ -1,5 +1,6 @@
 package app.kusabi.feature.patcher.presentation
 
+import android.text.format.Formatter
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -29,7 +31,13 @@ import app.kusabi.feature.patcher.presentation.PatcherUiState.SigningKeyAction
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Work
 
 @Composable
-internal fun SettingsScreen(state: PatcherUiState, scroll: ScrollState, onSave: () -> Unit, onRestore: () -> Unit) {
+internal fun SettingsScreen(
+    state: PatcherUiState,
+    scroll: ScrollState,
+    onSave: () -> Unit,
+    onRestore: () -> Unit,
+    onToggleKeepOriginal: () -> Unit,
+) {
     PatcherPage(scroll, arrangement = Arrangement.spacedBy(16.dp)) {
         Text(
             stringResource(R.string.tab_settings),
@@ -39,6 +47,18 @@ internal fun SettingsScreen(state: PatcherUiState, scroll: ScrollState, onSave: 
         )
         state.error?.takeIf { it.isKeyError }?.let { PatcherError(it) }
         SigningKeyGroup(state, onSave, onRestore)
+        Column {
+            GroupHeading(R.string.original_title)
+            CheckboxRow(
+                stringResource(R.string.keep_original), state.keepsOriginal, state.work == null, onToggleKeepOriginal,
+            ) {
+                CheckboxNote(stringResource(R.string.keep_original_note))
+                state.keptOriginal?.let {
+                    val size = Formatter.formatShortFileSize(LocalContext.current, it.bytes)
+                    CheckboxNote(stringResource(R.string.kept_original, it.version, size))
+                }
+            }
+        }
         Column {
             GroupHeading(R.string.settings_about)
             Row(
@@ -58,6 +78,11 @@ internal fun SettingsScreen(state: PatcherUiState, scroll: ScrollState, onSave: 
                     style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
                 )
             }
+            Text(
+                stringResource(R.string.patch_terms_warning),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }

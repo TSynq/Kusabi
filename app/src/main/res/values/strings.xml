@@ -6,7 +6,6 @@
     <string name="back">戻る</string>
     <string name="target_name">LINE</string>
     <string name="line_version">バージョン %1$s</string>
-    <string name="line_checking">確認中</string>
     <string name="line_missing">未インストール</string>
     <string name="line_updatable">パッチ済み・インストール済み</string>
     <string name="line_modified">このKusabi以外で変更されたLINE</string>
@@ -42,12 +41,9 @@
     <string name="patch_stop_usage_tracking">利用記録の送信を減らす</string>
     <string name="patch_stop_usage_tracking_note">一部の記録は送られることがあります</string>
     <string name="select_patch_required">パッチを1つ以上選んでください。</string>
-    <string name="patches_locked">変更するには、作ったコピーを捨ててください</string>
     <string name="patch">パッチを当てる</string>
     <string name="patch_file">LINEのファイルを選ぶ</string>
-    <string name="patch_file_update">LINEのファイルで更新する</string>
-    <string name="patch_file_description">改造されていないLINE %1$s のAPK、APKS、APKM、XAPKが使えます</string>
-    <string name="update_description">更新してもトークは残ります</string>
+    <string name="update_description">Kusabiパッチを更新してもトークは残ります</string>
     <string name="replace_modified_description">ほかで変更されたLINEです。入れ替えるには、今のLINEを削除する必要があります。</string>
     <string name="replace_modified_restore_key">保存した鍵があれば、先に「設定」から読み込むとトークを残せます。</string>
     <string name="patch_terms_warning">改造したLINEの利用は利用規約に反し、アカウントが停止されるおそれがあります。</string>
@@ -55,13 +51,14 @@
     <string name="unsupported_version_warning">LINE %1$s では動作を確認していません。対応バージョン: %2$s。\n\nパッチが失敗したり、パッチ済みのLINEが起動しなかったり、広告が残ったりすることがあります。</string>
     <string name="unsupported_version_uninstall_warning">"\n\nパッチ済みのLINEを入れるには、先に今のLINEを削除する必要があります。パッチ済みのLINEが動かなくても、バックアップのないトークは失われます。"</string>
     <string name="unsupported_version_confirm">パッチを当てる</string>
-    <string name="copy_ready">パッチ済みのLINEができました</string>
+    <string name="ready_title">パッチ済みのLINE</string>
+    <string name="ready_patches">%1$d個のパッチ</string>
     <string name="uninstall">元のLINEを削除</string>
-    <string name="uninstall_warning">LINEを削除すると、この端末のトークやファイルがすべて消え、元に戻せません。\n\n先にLINEでトークをバックアップし、もう一度ログインできることを確認してください。</string>
-    <string name="uninstall_other_users">デュアルアプリや、この端末の別のユーザーにもLINEがある場合は、そちらも削除が必要です。</string>
+    <string name="uninstall_warning">パッチ済みのLINEを入れるには、元のLINEを削除する必要があります。</string>
+    <string name="uninstall_backup">トークも消えます。先にLINEでバックアップしてください。</string>
     <string name="install">インストール</string>
     <string name="allow_install">インストールを許可する</string>
-    <string name="allow_install_description">パッチ済みのLINEを入れられるように、Androidの設定でKusabiからのアプリのインストールを許可してください。</string>
+    <string name="allow_install_description">次の画面で、Kusabiからのインストールを許可してください。</string>
     <string name="cancel">キャンセル</string>
     <string name="checking_file">ファイルを確認中</string>
     <string name="reading">LINEを読み込み中</string>
@@ -101,4 +98,11 @@
     <string name="signing_key_restoring">鍵を読み込んでいます…</string>
     <string name="settings_about">Kusabiについて</string>
     <string name="supported_line">対応するLINE</string>
+    <string name="original_title">元のLINE</string>
+    <string name="keep_original">パッチ前のLINEを残す</string>
+    <string name="keep_original_note">次からファイルを選ばずにパッチを当てられます</string>
+    <string name="kept_original">%1$s・%2$s</string>
+    <string name="stop_keeping_title">残したLINEを消しますか？</string>
+    <string name="stop_keeping_text">次にパッチを当てるときは、LINEのファイルを選ぶ必要があります。入っているLINEとトークは消えません。</string>
+    <string name="stop_keeping_confirm">消す</string>
 </resources>

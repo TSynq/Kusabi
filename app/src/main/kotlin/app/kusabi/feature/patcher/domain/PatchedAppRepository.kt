@@ -13,6 +13,12 @@ class RejectedPatchFile(val reason: Reason, cause: Throwable? = null) : Exceptio
 
 class UnsupportedPatchVersion(val version: String) : Exception()
 
+sealed interface PatchSource {
+    data object Installed : PatchSource
+    data object Kept : PatchSource
+    data class File(val uri: String) : PatchSource
+}
+
 /** The patched copy of the app. Keep it until it is installed or the user confirms discarding it. */
 interface PatchedAppRepository {
     /** The patches in the ready copy, or null if there is no copy. */
@@ -20,10 +26,9 @@ interface PatchedAppRepository {
 
     fun canInstall(): Boolean
 
-    /** Creates the patched copy from the chosen file or, with no URI, from the installed app. */
     suspend fun create(
         selectedPatches: Set<LinePatch>,
-        fileUri: String? = null,
+        source: PatchSource = PatchSource.Installed,
         allowUnsupportedVersion: Boolean = false,
         onProgress: (PatchProgress) -> Unit,
     )

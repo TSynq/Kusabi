@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +39,9 @@ import app.kusabi.R
 import app.kusabi.feature.patcher.domain.TargetApp
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Action
 
+internal val lineGradient = Brush.linearGradient(listOf(Color(0xFFB83A17), Color(0xFF84293A), Color(0xFF3A2344)))
+internal val lineIconTint = Color(0xFFFFE5DA)
+
 @Composable
 internal fun HomeScreen(
     state: PatcherUiState,
@@ -47,19 +49,16 @@ internal fun HomeScreen(
     onOpenPatches: () -> Unit,
     onPatch: () -> Unit,
     onChooseFile: () -> Unit,
-    onInstall: () -> Unit,
-    onAllowInstall: () -> Unit,
-    onUninstall: () -> Unit,
-    onDiscard: () -> Unit,
 ) {
+    val target = state.target ?: return
     PatcherPage(scroll, arrangement = Arrangement.SpaceBetween) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             KusabiHeader()
-            LineCard(state.target)
+            LineCard(target, Modifier.padding(top = 12.dp))
             state.error?.takeUnless { it.isKeyError }?.let { PatcherError(it) }
             PatchBox(state, onOpenPatches)
         }
-        HomeActions(state, onPatch, onChooseFile, onInstall, onAllowInstall, onUninstall, onDiscard)
+        HomeActions(state, onPatch, onChooseFile)
     }
 }
 
@@ -105,7 +104,7 @@ private fun PatchBox(state: PatcherUiState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LineCard(target: TargetApp?) {
+private fun LineCard(target: TargetApp, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(28.dp)
     val version = when (target) {
         is TargetApp.Updatable -> target.version
@@ -115,7 +114,6 @@ private fun LineCard(target: TargetApp?) {
         else -> null
     }
     val status = when (target) {
-        null -> R.string.line_checking
         TargetApp.NotInstalled -> R.string.line_missing
         is TargetApp.Updatable -> R.string.line_updatable
         is TargetApp.Modified -> R.string.line_modified
@@ -124,11 +122,11 @@ private fun LineCard(target: TargetApp?) {
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 112.dp)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFFB83A17), Color(0xFF84293A), Color(0xFF3A2344))))
+            .background(lineGradient)
             .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
             .padding(20.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -141,7 +139,7 @@ private fun LineCard(target: TargetApp?) {
             Icon(
                 painterResource(if (target is TargetApp.Updatable) R.drawable.ic_check else R.drawable.ic_chat),
                 contentDescription = null,
-                tint = Color(0xFFFFE5DA),
+                tint = lineIconTint,
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -174,101 +172,49 @@ private fun HomeActions(
     state: PatcherUiState,
     onPatch: () -> Unit,
     onChooseFile: () -> Unit,
-    onInstall: () -> Unit,
-    onAllowInstall: () -> Unit,
-    onUninstall: () -> Unit,
-    onDiscard: () -> Unit,
 ) {
-    val action = state.action
-    if (action == null && !state.showFileOption) return
+    if (!state.showFileOption) return
 
     Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (state.showFileOption) {
-            when (state.target) {
-                is TargetApp.Updatable -> Guidance(stringResource(R.string.update_description))
-                is TargetApp.Modified -> {
-                    Guidance(stringResource(R.string.replace_modified_description))
-                    if (!state.hasSigningKey) Guidance(stringResource(R.string.replace_modified_restore_key))
-                }
-                else -> Unit
+        when (state.target) {
+            is TargetApp.Updatable -> Guidance(stringResource(R.string.update_description))
+            is TargetApp.Modified -> {
+                Guidance(stringResource(R.string.replace_modified_description))
+                if (!state.hasSigningKey) Guidance(stringResource(R.string.replace_modified_restore_key))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(
-                    painterResource(R.drawable.ic_alert),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    stringResource(R.string.patch_terms_warning),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            if (state.selectedPatches.isEmpty()) Guidance(stringResource(R.string.select_patch_required))
+            else -> Unit
         }
-        when (action) {
-            Action.PATCH -> PrimaryAction(R.string.patch, onPatch)
-            Action.ALLOW_INSTALL -> {
-                Guidance(stringResource(R.string.allow_install_description))
-                PrimaryAction(R.string.allow_install, onAllowInstall)
+        if (state.selectedPatches.isEmpty()) Guidance(stringResource(R.string.select_patch_required))
+
+        val updatable = state.target is TargetApp.Updatable
+        if (updatable || state.patchSource != null) {
+            if (state.patchSource != null) {
+                PrimaryAction(R.string.patch, onPatch, enabled = state.action == Action.PATCH)
+            } else {
+                PrimaryAction(R.string.patch, onChooseFile, enabled = state.canChooseFile)
             }
-            Action.UNINSTALL_ORIGINAL -> {
-                Guidance(stringResource(R.string.copy_ready))
-                PrimaryAction(R.string.uninstall, onUninstall)
-            }
-            Action.INSTALL -> {
-                Guidance(stringResource(R.string.copy_ready))
-                PrimaryAction(R.string.install, onInstall)
-            }
-            null -> if (state.showInstalledSource) PrimaryAction(R.string.patch, onPatch, enabled = false)
-        }
-        if (state.showFileOption) {
-            val fileLabel = if (state.target is TargetApp.Updatable) R.string.patch_file_update else R.string.patch_file
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.showInstalledSource) {
-                    OutlinedButton(
-                        onChooseFile,
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        enabled = state.canChooseFile,
-                        shape = ButtonShape,
-                    ) {
-                        Text(stringResource(fileLabel), textAlign = TextAlign.Center)
-                    }
-                } else {
-                    PrimaryAction(fileLabel, onChooseFile, enabled = state.canChooseFile)
-                }
-                Text(
-                    stringResource(R.string.patch_file_description, state.supportedVersions.joinToString()),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-        if (state.canDiscard) {
-            TextButton(
-                onDiscard,
+            OutlinedButton(
+                onChooseFile,
                 Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                enabled = state.canChooseFile,
                 shape = ButtonShape,
             ) {
-                Text(
-                    stringResource(R.string.discard),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
+                Text(stringResource(R.string.patch_file), textAlign = TextAlign.Center)
             }
+        } else {
+            PrimaryAction(R.string.patch_file, onChooseFile, enabled = state.canChooseFile)
         }
     }
 }
 
 @Composable
-private fun PrimaryAction(label: Int, onClick: () -> Unit, enabled: Boolean = true) {
+internal fun PrimaryAction(label: Int, onClick: () -> Unit, enabled: Boolean = true) {
     Button(onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = enabled, shape = ButtonShape) {
         Text(stringResource(label), textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun Guidance(text: String) {
+internal fun Guidance(text: String) {
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 }

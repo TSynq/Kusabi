@@ -4,8 +4,11 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.kusabi.feature.patcher.domain.InvalidSigningKeyBackup
+import app.kusabi.feature.patcher.domain.KeptOriginal
 import app.kusabi.feature.patcher.domain.LinePatch
+import app.kusabi.feature.patcher.domain.OriginalAppRepository
 import app.kusabi.feature.patcher.domain.PatchSelectionRepository
+import app.kusabi.feature.patcher.domain.PatchSource
 import app.kusabi.feature.patcher.domain.PatchStep
 import app.kusabi.feature.patcher.domain.PatchedAppRepository
 import app.kusabi.feature.patcher.domain.RejectedPatchFile
@@ -34,12 +37,15 @@ data class PatcherUiState(
     val error: Failure? = null,
     val versionWarning: VersionWarning? = null,
     val showDiscardConfirmation: Boolean = false,
-    val uninstallWarningOpen: Boolean = false,
     val hasSigningKey: Boolean = false,
     val signingKeySuccess: SigningKeyAction? = null,
+    val keepsOriginal: Boolean = true,
+    val keptOriginal: KeptOriginal? = null,
+    val showStopKeepingConfirmation: Boolean = false,
 ) {
     enum class Work {
-        CHECKING_FILE, PATCHING, WRITING, SIGNING, INSTALLING, DISCARDING, BACKING_UP_KEY, RESTORING_KEY;
+        CHECKING_FILE, PATCHING, WRITING, SIGNING, INSTALLING, DISCARDING, BACKING_UP_KEY, RESTORING_KEY,
+        CHANGING_ORIGINAL_SETTING;
 
         val isKeyWork: Boolean
             get() = this == BACKING_UP_KEY || this == RESTORING_KEY
@@ -47,7 +53,7 @@ data class PatcherUiState(
 
     enum class SigningKeyAction { SAVE, RESTORE }
 
-    data class VersionWarning(val version: String, val fileUri: String? = null)
+    data class VersionWarning(val version: String, val source: PatchSource)
 
     sealed interface Failure {
         data class File(val reason: RejectedPatchFile.Reason) : Failure
@@ -72,8 +78,12 @@ data class PatcherUiState(
     val showFileOption: Boolean
         get() = canTogglePatches
 
-    val showInstalledSource: Boolean
-        get() = canTogglePatches && (target is TargetApp.Patchable || target is TargetApp.Unsupported)
+    val patchSource: PatchSource?
+        get() = when {
+            target is TargetApp.Patchable || target is TargetApp.Unsupported -> PatchSource.Installed
+            keptOriginal != null -> PatchSource.Kept
+            else -> null
+        }
 
     val canChooseFile: Boolean
         get() = showFileOption && selectedPatches.isNotEmpty()
@@ -86,14 +96,14 @@ data class PatcherUiState(
             work != null || versionWarning != null || target == null -> null
             isPatchedReady && !canInstall -> Action.ALLOW_INSTALL
             isPatchedReady -> if (skipsUninstall) Action.INSTALL else Action.UNINSTALL_ORIGINAL
-            showInstalledSource && selectedPatches.isNotEmpty() -> Action.PATCH
+            patchSource != null && selectedPatches.isNotEmpty() -> Action.PATCH
             else -> null
         }
 
     enum class Action { PATCH, ALLOW_INSTALL, UNINSTALL_ORIGINAL, INSTALL }
 
     val canDiscard: Boolean
-        get() = action == Action.ALLOW_INSTALL || action == Action.UNINSTALL_ORIGINAL || action == Action.INSTALL
+        get() = action == Action.ALLOW_INSTALL || action == Action.INSTALL
 
     /**
      * From what is reached to where the next report is expected. The shares follow measured times:
@@ -124,11 +134,13 @@ sealed interface PatcherIntent {
     data object ConfirmUnsupportedVersion : PatcherIntent
     data object CancelUnsupportedVersion : PatcherIntent
     data object Install : PatcherIntent
-    data object OpenUninstallWarning : PatcherIntent
-    data object CloseUninstallWarning : PatcherIntent
+    data object CancelUninstall : PatcherIntent
     data object RequestDiscard : PatcherIntent
     data object CancelDiscard : PatcherIntent
     data object ConfirmDiscard : PatcherIntent
+    data object ToggleKeepOriginal : PatcherIntent
+    data object ConfirmStopKeeping : PatcherIntent
+    data object CancelStopKeeping : PatcherIntent
 }
 
 class PatcherViewModel(
@@ -136,6 +148,7 @@ class PatcherViewModel(
     private val patchedApps: PatchedAppRepository,
     private val patchSelection: PatchSelectionRepository,
     private val signingKeys: SigningKeyRepository,
+    private val originals: OriginalAppRepository,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(PatcherUiState(targetApps.supportedVersions, patchSelection.load()))
     val uiState: StateFlow<PatcherUiState> = _uiState.asStateFlow()
@@ -152,17 +165,19 @@ class PatcherViewModel(
                 }
             }
             PatcherIntent.Patch -> if (_uiState.value.action == PatcherUiState.Action.PATCH) {
-                val unsupported = _uiState.value.target as? TargetApp.Unsupported
+                val state = _uiState.value
+                val source = requireNotNull(state.patchSource)
+                val unsupported = state.target as? TargetApp.Unsupported
                 if (unsupported == null) {
-                    patch(null)
+                    patch(source)
                 } else {
                     _uiState.update {
-                        it.copy(versionWarning = PatcherUiState.VersionWarning(unsupported.version), error = null)
+                        it.copy(versionWarning = PatcherUiState.VersionWarning(unsupported.version, source), error = null)
                     }
                 }
             }
             PatcherIntent.ConfirmUnsupportedVersion -> _uiState.value.versionWarning?.let {
-                patch(it.fileUri, allowUnsupportedVersion = true)
+                patch(it.source, allowUnsupportedVersion = true)
             }
             PatcherIntent.CancelUnsupportedVersion -> _uiState.update { it.copy(versionWarning = null) }
             is PatcherIntent.TogglePatch -> {
@@ -192,10 +207,11 @@ class PatcherViewModel(
             ) {
                 work(PatcherUiState.Work.INSTALLING) { patchedApps.install() }
             }
-            PatcherIntent.OpenUninstallWarning -> _uiState.update {
-                it.copy(uninstallWarningOpen = it.action == PatcherUiState.Action.UNINSTALL_ORIGINAL)
+            PatcherIntent.CancelUninstall -> if (_uiState.value.action == PatcherUiState.Action.UNINSTALL_ORIGINAL) {
+                work(PatcherUiState.Work.DISCARDING) {
+                    if (targetApps.find() != TargetApp.NotInstalled) patchedApps.discard()
+                }
             }
-            PatcherIntent.CloseUninstallWarning -> _uiState.update { it.copy(uninstallWarningOpen = false) }
             PatcherIntent.RequestDiscard -> if (_uiState.value.canDiscard) {
                 _uiState.update { it.copy(showDiscardConfirmation = true) }
             }
@@ -203,11 +219,29 @@ class PatcherViewModel(
             PatcherIntent.ConfirmDiscard -> if (_uiState.value.let { it.showDiscardConfirmation && it.canDiscard }) {
                 work(PatcherUiState.Work.DISCARDING) { patchedApps.discard() }
             }
+            PatcherIntent.ToggleKeepOriginal -> {
+                val state = _uiState.value
+                if (state.work == null && !state.showStopKeepingConfirmation) {
+                    if (state.keepsOriginal && state.keptOriginal != null) {
+                        _uiState.update { it.copy(showStopKeepingConfirmation = true) }
+                    } else {
+                        setKeeping(!state.keepsOriginal)
+                    }
+                }
+            }
+            PatcherIntent.ConfirmStopKeeping -> if (_uiState.value.let { it.work == null && it.showStopKeepingConfirmation }) {
+                setKeeping(false)
+            }
+            PatcherIntent.CancelStopKeeping -> _uiState.update { it.copy(showStopKeepingConfirmation = false) }
         }
     }
 
     private fun patchFile(uri: String) {
-        if (_uiState.value.canChooseFile) patch(uri)
+        if (_uiState.value.canChooseFile) patch(PatchSource.File(uri))
+    }
+
+    private fun setKeeping(keep: Boolean) {
+        work(PatcherUiState.Work.CHANGING_ORIGINAL_SETTING) { originals.setKeeping(keep) }
     }
 
     private fun signingKeyFile(action: PatcherUiState.SigningKeyAction, uri: String) {
@@ -226,13 +260,13 @@ class PatcherViewModel(
         }
     }
 
-    private fun patch(uri: String?, allowUnsupportedVersion: Boolean = false) {
+    private fun patch(source: PatchSource, allowUnsupportedVersion: Boolean = false) {
         val selected = _uiState.value.selectedPatches
         work(
-            if (uri == null) PatcherUiState.Work.PATCHING else PatcherUiState.Work.CHECKING_FILE,
-            fileUri = uri,
+            if (source == PatchSource.Installed) PatcherUiState.Work.PATCHING else PatcherUiState.Work.CHECKING_FILE,
+            source = source,
         ) {
-            patchedApps.create(selected, uri, allowUnsupportedVersion) { progress ->
+            patchedApps.create(selected, source, allowUnsupportedVersion) { progress ->
                 val work = when (progress.step) {
                     PatchStep.PATCHING -> PatcherUiState.Work.PATCHING
                     PatchStep.WRITING -> PatcherUiState.Work.WRITING
@@ -250,26 +284,29 @@ class PatcherViewModel(
         val canInstall = isPatchedReady && patchedApps.canInstall()
         val selectedPatches = readyPatches ?: patchSelection.load()
         val hasSigningKey = signingKeys.exists()
+        val keptOriginal = originals.kept()
+        val keepsOriginal = originals.isKeeping()
         _uiState.update { state ->
             val warning = state.versionWarning?.takeUnless {
                 isPatchedReady || selectedPatches.isEmpty() ||
-                    (it.fileUri == null && target != TargetApp.Unsupported(it.version))
+                    (it.source == PatchSource.Installed && target != TargetApp.Unsupported(it.version)) ||
+                    (it.source == PatchSource.Kept && keptOriginal == null)
             }
             val refreshed = state.copy(
                 target = target, isPatchedReady = isPatchedReady, canInstall = canInstall, versionWarning = warning,
                 selectedPatches = selectedPatches, hasSigningKey = hasSigningKey,
+                keepsOriginal = keepsOriginal, keptOriginal = keptOriginal,
+                showStopKeepingConfirmation = state.showStopKeepingConfirmation && keptOriginal != null,
             )
             refreshed.copy(
                 showDiscardConfirmation = refreshed.showDiscardConfirmation && refreshed.canDiscard,
-                uninstallWarningOpen = refreshed.uninstallWarningOpen &&
-                    refreshed.action == PatcherUiState.Action.UNINSTALL_ORIGINAL,
             )
         }
     }
 
     private fun work(
         first: PatcherUiState.Work,
-        fileUri: String? = null,
+        source: PatchSource = PatchSource.Installed,
         signingKeyAction: PatcherUiState.SigningKeyAction? = null,
         block: suspend () -> Unit,
     ) {
@@ -277,7 +314,7 @@ class PatcherViewModel(
         _uiState.update {
             it.copy(
                 work = first, donePatches = 0, error = null, versionWarning = null,
-                showDiscardConfirmation = false, signingKeySuccess = null,
+                showDiscardConfirmation = false, signingKeySuccess = null, showStopKeepingConfirmation = false,
             )
         }
         viewModelScope.launch {
@@ -288,7 +325,7 @@ class PatcherViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: UnsupportedPatchVersion) {
-                warning = PatcherUiState.VersionWarning(e.version, fileUri)
+                warning = PatcherUiState.VersionWarning(e.version, source)
                 null
             } catch (e: RejectedPatchFile) {
                 PatcherUiState.Failure.File(e.reason)
@@ -307,14 +344,9 @@ class PatcherViewModel(
             }
             refresh()
             _uiState.update {
-                val finished = it.copy(
+                it.copy(
                     work = null, error = error, versionWarning = warning,
                     signingKeySuccess = signingKeyAction.takeIf { error == null },
-                )
-                val created = first == PatcherUiState.Work.CHECKING_FILE || first == PatcherUiState.Work.PATCHING
-                finished.copy(
-                    uninstallWarningOpen = created && error == null &&
-                        finished.action == PatcherUiState.Action.UNINSTALL_ORIGINAL,
                 )
             }
         }

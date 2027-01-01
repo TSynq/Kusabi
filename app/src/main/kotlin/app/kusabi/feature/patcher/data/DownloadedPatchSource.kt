@@ -30,7 +30,15 @@ internal class DownloadedPatchSource(
     private val directory: File,
     private val signingKey: ApkUtils.KeyStoreDetails,
 ) {
-    suspend fun read(uri: String, allowUnsupportedVersion: Boolean): PatchInput = try {
+    suspend fun read(uri: String, allowUnsupportedVersion: Boolean): PatchInput =
+        read(allowUnsupportedVersion) { download(uri) }
+
+    suspend fun readKept(directory: File, allowUnsupportedVersion: Boolean): PatchInput =
+        read(allowUnsupportedVersion) {
+            directory.listFiles()?.toList() ?: throw RejectedPatchFile(Reason.UNREADABLE)
+        }
+
+    private suspend fun download(uri: String): List<File> {
         // Left by a killed process.
         directory.deleteRecursively()
         if (!directory.mkdirs()) throw IOException("Cannot create input directory")
@@ -54,7 +62,11 @@ internal class DownloadedPatchSource(
             }
         }
         if (source !in files) source.delete()
-        validate(files, allowUnsupportedVersion)
+        return files
+    }
+
+    private suspend fun read(allowUnsupportedVersion: Boolean, files: suspend () -> List<File>): PatchInput = try {
+        validate(files(), allowUnsupportedVersion)
     } catch (e: IOException) {
         throw RejectedPatchFile(Reason.UNREADABLE, e)
     } catch (e: SecurityException) {

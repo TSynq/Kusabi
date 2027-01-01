@@ -8,10 +8,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import app.kusabi.feature.patcher.domain.LinePatch
 import app.kusabi.feature.patcher.domain.PatchProgress
+import app.kusabi.feature.patcher.domain.PatchSource
 import app.kusabi.feature.patcher.domain.PatchStep
 import app.kusabi.feature.patcher.domain.PatchedAppRepository
 import app.kusabi.feature.patcher.domain.RejectedPatchFile
@@ -40,6 +42,7 @@ import app.morphe.patcher.PatcherConfig
 import app.morphe.patcher.apk.ApkUtils
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -76,7 +79,10 @@ private fun LinePatch.morphePatch() = when (this) {
 // Shared by all instances, because cancelled work of an old one can still be using the same files.
 internal val creation = Mutex()
 
-class LocalPatchedAppRepository(private val context: Context) : PatchedAppRepository {
+class LocalPatchedAppRepository(
+    private val context: Context,
+    private val originals: LocalOriginalAppRepository,
+) : PatchedAppRepository {
     // Not in the cache, which Android can clear between removing the original and installing this.
     private val output = context.filesDir.resolve("patched")
     private val inputCache = context.cacheDir.resolve("patch-input")
@@ -100,7 +106,7 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
 
     override suspend fun create(
         selectedPatches: Set<LinePatch>,
-        fileUri: String?,
+        source: PatchSource,
         allowUnsupportedVersion: Boolean,
         onProgress: (PatchProgress) -> Unit,
     ) {
@@ -109,15 +115,25 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
             try {
                 val input = withContext(Dispatchers.IO) {
                     check(!output.exists())
-                    if (fileUri == null) {
-                        installedInput(allowUnsupportedVersion)
-                    } else {
-                        DownloadedPatchSource(context, inputCache, signingKey).read(fileUri, allowUnsupportedVersion)
+                    val downloaded = DownloadedPatchSource(context, inputCache, signingKey)
+                    when (source) {
+                        PatchSource.Installed -> installedInput(allowUnsupportedVersion)
+                        PatchSource.Kept -> downloaded.readKept(originals.directory, allowUnsupportedVersion)
+                        is PatchSource.File -> downloaded.read(source.uri, allowUnsupportedVersion)
                     }
                 }
-                patch(input, selectedPatches, onProgress)
+                val signedApkSizes = patch(input, selectedPatches, onProgress)
+                if (source != PatchSource.Kept) withContext(Dispatchers.IO) {
+                    try {
+                        if (originals.isKeeping()) originals.keep(input, source is PatchSource.File, signedApkSizes)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Log.w("Kusabi", "Could not keep the original LINE", e)
+                    }
+                }
             } finally {
-                if (fileUri != null) withContext(Dispatchers.IO + NonCancellable) {
+                if (source is PatchSource.File) withContext(Dispatchers.IO + NonCancellable) {
                     inputCache.deleteRecursively()
                 }
             }
@@ -177,15 +193,16 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
                     writable.delete()
                 }
             }
-            val signedApks = unfinished.listFiles() ?: throw IOException("Cannot read $unfinished")
+            val signedApkSizes = (unfinished.listFiles() ?: throw IOException("Cannot read $unfinished"))
+                .map { it.length() }
             unfinished.resolve(PATCH_LIST).writeText(selectedPatches.joinToString("\n") { it.name })
-            requireInstallSpace(unfinished.usableSpace, signedApks.map { it.length() })
+            requireInstallSpace(unfinished.usableSpace, signedApkSizes)
             ensureActive()
             if (!unfinished.renameTo(output)) throw IOException("Cannot create $output")
+            signedApkSizes
         } finally {
             unfinished.deleteRecursively()
         }
-        Unit
     }
 
     private fun sign(apk: File, name: String) =

@@ -1,10 +1,13 @@
 package app.kusabi.feature.patcher
 
 import app.kusabi.feature.patcher.domain.InvalidSigningKeyBackup
+import app.kusabi.feature.patcher.domain.KeptOriginal
 import app.kusabi.feature.patcher.domain.LinePatch
 import app.kusabi.feature.patcher.domain.LinePatch.HIDE_CHAT_LIST_ADS
+import app.kusabi.feature.patcher.domain.OriginalAppRepository
 import app.kusabi.feature.patcher.domain.PatchSelectionRepository
 import app.kusabi.feature.patcher.domain.PatchProgress
+import app.kusabi.feature.patcher.domain.PatchSource
 import app.kusabi.feature.patcher.domain.PatchStep
 import app.kusabi.feature.patcher.domain.PatchedAppRepository
 import app.kusabi.feature.patcher.domain.RejectedPatchFile
@@ -44,7 +47,7 @@ class PatcherViewModelTest {
     private var patched = false
     private var installAllowed = true
     private var failure: Throwable? = null
-    private var receivedUri: String? = null
+    private val receivedSources = mutableListOf<PatchSource>()
     private var receivedSelection: Set<LinePatch>? = null
     private val createAgreements = mutableListOf<Boolean>()
     private var workOnCreate: Work? = null
@@ -56,6 +59,9 @@ class PatcherViewModelTest {
     private var signingKeyFailure: Throwable? = null
     private val signingKeyUris = mutableListOf<String>()
     private var signingKeyGate: CompletableDeferred<Unit>? = null
+    private var keepsOriginal = true
+    private var keptOriginal: KeptOriginal? = null
+    private val keepingChanges = mutableListOf<Boolean>()
 
     private val viewModel: PatcherViewModel by lazy {
         PatcherViewModel(
@@ -71,11 +77,11 @@ class PatcherViewModelTest {
 
                 override suspend fun create(
                     selectedPatches: Set<LinePatch>,
-                    fileUri: String?,
+                    source: PatchSource,
                     allowUnsupportedVersion: Boolean,
                     onProgress: (PatchProgress) -> Unit,
                 ) {
-                    receivedUri = fileUri
+                    receivedSources += source
                     receivedSelection = selectedPatches
                     createAgreements += allowUnsupportedVersion
                     workOnCreate = state.work
@@ -123,6 +129,17 @@ class PatcherViewModelTest {
                     installed = TargetApp.Updatable("1")
                 }
             },
+            object : OriginalAppRepository {
+                override fun isKeeping() = keepsOriginal
+
+                override suspend fun kept() = keptOriginal
+
+                override suspend fun setKeeping(keep: Boolean) {
+                    keepingChanges += keep
+                    keepsOriginal = keep
+                    if (!keep) keptOriginal = null
+                }
+            },
         )
     }
     private val state get() = viewModel.uiState.value
@@ -146,7 +163,9 @@ class PatcherViewModelTest {
         viewModel.onIntent(PatcherIntent.CancelUnsupportedVersion)
         hasSigningKey = true
         patched = true
+        installed = TargetApp.Updatable("1")
         viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(Action.INSTALL, state.action)
         assertEquals(SigningKeyAction.SAVE, state.signingKeyAction)
         viewModel.onIntent(PatcherIntent.RestoreSigningKey("content://restore"))
         viewModel.onIntent(PatcherIntent.RequestDiscard)
@@ -247,16 +266,8 @@ class PatcherViewModelTest {
         viewModel.onIntent(PatcherIntent.Patch)
         assertEquals(listOf(false), createAgreements)
         assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
-        assertTrue(state.uninstallWarningOpen)
-        assertFalse(state.canChooseFile)
-
-        viewModel.onIntent(PatcherIntent.CloseUninstallWarning)
-        viewModel.onIntent(PatcherIntent.Refresh)
-        assertFalse(state.uninstallWarningOpen)
         assertTrue(state.isPatchedReady)
-
-        viewModel.onIntent(PatcherIntent.OpenUninstallWarning)
-        assertTrue(state.uninstallWarningOpen)
+        assertFalse(state.canChooseFile)
 
         // Ignored while the original is installed
         viewModel.onIntent(PatcherIntent.Install)
@@ -265,7 +276,6 @@ class PatcherViewModelTest {
         installed = TargetApp.NotInstalled
         viewModel.onIntent(PatcherIntent.Refresh)
         assertEquals(Action.INSTALL, state.action)
-        assertFalse(state.uninstallWarningOpen)
 
         viewModel.onIntent(PatcherIntent.Install)
         assertEquals(TargetApp.Updatable("1"), state.target)
@@ -283,7 +293,7 @@ class PatcherViewModelTest {
         assertEquals(Work.CHECKING_FILE, state.work)
         assertEquals(0, state.donePatches)
         assertEquals(0f..0.05f, state.progress)
-        assertFalse(state.uninstallWarningOpen)
+        assertNull(state.action)
         var previousLimit = 0.05f
         fun report(step: PatchStep, work: Work, donePatches: Int) {
             reportProgress(PatchProgress(step, donePatches))
@@ -292,7 +302,7 @@ class PatcherViewModelTest {
             val progress = requireNotNull(state.progress)
             assertTrue(progress.start >= previousLimit)
             assertTrue(progress.endInclusive in progress.start..1f)
-            assertFalse(state.uninstallWarningOpen)
+            assertNull(state.action)
             previousLimit = progress.endInclusive
         }
         try {
@@ -305,9 +315,8 @@ class PatcherViewModelTest {
             gate.complete(Unit)
         }
         assertNull(state.progress)
-        assertTrue(state.uninstallWarningOpen)
+        assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
 
-        viewModel.onIntent(PatcherIntent.CloseUninstallWarning)
         hasSigningKey = true
         viewModel.onIntent(PatcherIntent.Refresh)
         val keyGate = CompletableDeferred<Unit>()
@@ -320,7 +329,7 @@ class PatcherViewModelTest {
         } finally {
             keyGate.complete(Unit)
         }
-        assertFalse(state.uninstallWarningOpen)
+        assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
     }
 
     @Test
@@ -339,13 +348,13 @@ class PatcherViewModelTest {
 
     @Test
     fun `the prepared copy shows its own patches and locks selection`() {
+        installed = TargetApp.NotInstalled
         savedSelection = emptySet()
         copySelection = setOf(HIDE_CHAT_LIST_ADS)
         patched = true
         viewModel.onIntent(PatcherIntent.Refresh)
         assertEquals(copySelection, state.selectedPatches)
         assertFalse(state.canTogglePatches)
-        assertFalse(state.uninstallWarningOpen)
         viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
         assertEquals(copySelection, state.selectedPatches)
         assertTrue(savedSelection.isEmpty())
@@ -362,7 +371,7 @@ class PatcherViewModelTest {
         viewModel.onIntent(PatcherIntent.PatchFile("content://downloads/line"))
         assertNull(state.target)
         viewModel.onIntent(PatcherIntent.Refresh)
-        assertTrue(state.showInstalledSource)
+        assertEquals(PatchSource.Installed, state.patchSource)
         assertTrue(state.showFileOption)
         assertNull(state.action)
         assertFalse(state.canChooseFile)
@@ -437,7 +446,7 @@ class PatcherViewModelTest {
         assertTrue(state.canChooseFile)
 
         viewModel.onIntent(PatcherIntent.Patch)
-        assertEquals(VersionWarning("2"), state.versionWarning)
+        assertEquals(VersionWarning("2", PatchSource.Installed), state.versionWarning)
         assertTrue(createAgreements.isEmpty())
         assertFalse(state.isPatchedReady)
 
@@ -450,7 +459,7 @@ class PatcherViewModelTest {
         viewModel.onIntent(PatcherIntent.Patch)
         viewModel.onIntent(PatcherIntent.ConfirmUnsupportedVersion)
         assertEquals(listOf(true), createAgreements)
-        assertNull(receivedUri)
+        assertEquals(listOf<PatchSource>(PatchSource.Installed), receivedSources)
         assertNull(state.versionWarning)
         assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
     }
@@ -489,14 +498,14 @@ class PatcherViewModelTest {
         viewModel.onIntent(PatcherIntent.PatchFile(uri))
         assertEquals(listOf(false), createAgreements)
         assertEquals(Work.CHECKING_FILE, workOnCreate)
-        assertEquals(VersionWarning("2", uri), state.versionWarning)
+        assertEquals(VersionWarning("2", PatchSource.File(uri)), state.versionWarning)
         assertFalse(state.isPatchedReady)
         assertNull(state.error)
         assertNull(state.work)
 
         viewModel.onIntent(PatcherIntent.ConfirmUnsupportedVersion)
         assertEquals(listOf(false, true), createAgreements)
-        assertEquals(uri, receivedUri)
+        assertEquals(listOf<PatchSource>(PatchSource.File(uri), PatchSource.File(uri)), receivedSources)
         assertEquals(Work.CHECKING_FILE, workOnCreate)
         assertNull(state.versionWarning)
         assertEquals(Action.INSTALL, state.action)
@@ -546,7 +555,7 @@ class PatcherViewModelTest {
 
         val uri = "content://downloads/line"
         viewModel.onIntent(PatcherIntent.PatchFile(uri))
-        assertEquals(uri, receivedUri)
+        assertEquals(listOf<PatchSource>(PatchSource.File(uri)), receivedSources)
         assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
         assertFalse(state.canChooseFile)
     }
@@ -580,13 +589,96 @@ class PatcherViewModelTest {
         viewModel.onIntent(PatcherIntent.Refresh)
         viewModel.onIntent(PatcherIntent.PatchFile(uri))
         viewModel.onIntent(PatcherIntent.Refresh)
-        assertEquals(VersionWarning("2", uri), state.versionWarning)
+        assertEquals(VersionWarning("2", PatchSource.File(uri)), state.versionWarning)
 
         installed = TargetApp.Updatable("1")
         viewModel.onIntent(PatcherIntent.Refresh)
-        assertEquals(VersionWarning("2", uri), state.versionWarning)
+        assertEquals(VersionWarning("2", PatchSource.File(uri)), state.versionWarning)
         viewModel.onIntent(PatcherIntent.ConfirmUnsupportedVersion)
         assertEquals(Action.INSTALL, state.action)
+    }
+
+    @Test
+    fun `updatable LINE patches from the kept original`() {
+        installed = TargetApp.Updatable("1")
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertNull(state.patchSource)
+        assertNull(state.action)
+
+        keptOriginal = KeptOriginal("1", 100)
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(keptOriginal, state.keptOriginal)
+        assertEquals(PatchSource.Kept, state.patchSource)
+        assertEquals(Action.PATCH, state.action)
+
+        viewModel.onIntent(PatcherIntent.Patch)
+        assertEquals(listOf<PatchSource>(PatchSource.Kept), receivedSources)
+        assertEquals(Work.CHECKING_FILE, workOnCreate)
+        assertEquals(Action.INSTALL, state.action)
+    }
+
+    @Test
+    fun `unsupported kept original is patched from the same source after agreement`() {
+        installed = TargetApp.Updatable("1")
+        keptOriginal = KeptOriginal("2", 100)
+        failure = UnsupportedPatchVersion("2")
+        viewModel.onIntent(PatcherIntent.Refresh)
+
+        viewModel.onIntent(PatcherIntent.Patch)
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(VersionWarning("2", PatchSource.Kept), state.versionWarning)
+
+        viewModel.onIntent(PatcherIntent.ConfirmUnsupportedVersion)
+        assertEquals(listOf<PatchSource>(PatchSource.Kept, PatchSource.Kept), receivedSources)
+        assertEquals(listOf(false, true), createAgreements)
+        assertNull(state.versionWarning)
+        assertEquals(Action.INSTALL, state.action)
+    }
+
+    @Test
+    fun `kept version warning is cleared when the original is gone`() {
+        installed = TargetApp.Updatable("1")
+        keptOriginal = KeptOriginal("2", 100)
+        failure = UnsupportedPatchVersion("2")
+        viewModel.onIntent(PatcherIntent.Refresh)
+        viewModel.onIntent(PatcherIntent.Patch)
+
+        keptOriginal = null
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertNull(state.versionWarning)
+        viewModel.onIntent(PatcherIntent.ConfirmUnsupportedVersion)
+        assertEquals(listOf(false), createAgreements)
+    }
+
+    @Test
+    fun `turning off keeping asks only if there is a kept original`() {
+        viewModel.onIntent(PatcherIntent.Refresh)
+        viewModel.onIntent(PatcherIntent.ToggleKeepOriginal)
+        assertFalse(state.showStopKeepingConfirmation)
+        assertFalse(state.keepsOriginal)
+        assertEquals(listOf(false), keepingChanges)
+
+        viewModel.onIntent(PatcherIntent.ToggleKeepOriginal)
+        assertTrue(state.keepsOriginal)
+        val original = KeptOriginal("1", 100)
+        keptOriginal = original
+        viewModel.onIntent(PatcherIntent.Refresh)
+
+        viewModel.onIntent(PatcherIntent.ToggleKeepOriginal)
+        assertTrue(state.showStopKeepingConfirmation)
+        viewModel.onIntent(PatcherIntent.CancelStopKeeping)
+        viewModel.onIntent(PatcherIntent.ConfirmStopKeeping)
+        assertFalse(state.showStopKeepingConfirmation)
+        assertTrue(state.keepsOriginal)
+        assertEquals(original, state.keptOriginal)
+        assertEquals(listOf(false, true), keepingChanges)
+
+        viewModel.onIntent(PatcherIntent.ToggleKeepOriginal)
+        viewModel.onIntent(PatcherIntent.ConfirmStopKeeping)
+        assertFalse(state.showStopKeepingConfirmation)
+        assertFalse(state.keepsOriginal)
+        assertNull(state.keptOriginal)
+        assertEquals(listOf(false, true, false), keepingChanges)
     }
 
     @Test
@@ -630,18 +722,46 @@ class PatcherViewModelTest {
     }
 
     @Test
-    fun `discard before uninstall keeps the installed LINE available as a source`() {
+    fun `cancelling uninstall discards the copy and returns to patching`() {
         patched = true
         viewModel.onIntent(PatcherIntent.Refresh)
         assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
 
-        viewModel.onIntent(PatcherIntent.RequestDiscard)
-        viewModel.onIntent(PatcherIntent.ConfirmDiscard)
+        viewModel.onIntent(PatcherIntent.CancelUninstall)
 
+        assertEquals(1, discardCalls)
         assertFalse(state.isPatchedReady)
         assertEquals(TargetApp.Patchable("1"), state.target)
         assertEquals(Action.PATCH, state.action)
         assertTrue(state.canChooseFile)
+    }
+
+    @Test
+    fun `cancelling uninstall keeps the copy when LINE was already removed`() {
+        patched = true
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
+        installed = TargetApp.NotInstalled
+
+        viewModel.onIntent(PatcherIntent.CancelUninstall)
+
+        assertEquals(0, discardCalls)
+        assertTrue(state.isPatchedReady)
+        assertEquals(Action.INSTALL, state.action)
+    }
+
+    @Test
+    fun `cancelling uninstall is ignored when the copy can be installed`() {
+        installed = TargetApp.Updatable("1")
+        patched = true
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(Action.INSTALL, state.action)
+
+        viewModel.onIntent(PatcherIntent.CancelUninstall)
+
+        assertEquals(0, discardCalls)
+        assertTrue(state.isPatchedReady)
+        assertEquals(Action.INSTALL, state.action)
     }
 
     @Test

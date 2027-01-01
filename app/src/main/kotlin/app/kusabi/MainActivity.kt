@@ -8,6 +8,7 @@ import androidx.activity.viewModels
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.kusabi.feature.patcher.data.InstalledTargetAppRepository
+import app.kusabi.feature.patcher.data.LocalOriginalAppRepository
 import app.kusabi.feature.patcher.data.LocalPatchedAppRepository
 import app.kusabi.feature.patcher.data.LocalSigningKeyRepository
 import app.kusabi.feature.patcher.data.StoredPatchSelectionRepository
@@ -20,11 +21,13 @@ class MainActivity : ComponentActivity() {
     private val patcherViewModel: PatcherViewModel by viewModels {
         viewModelFactory {
             initializer {
+                val originals = LocalOriginalAppRepository(applicationContext)
                 PatcherViewModel(
                     InstalledTargetAppRepository(applicationContext),
-                    LocalPatchedAppRepository(applicationContext),
+                    LocalPatchedAppRepository(applicationContext, originals),
                     StoredPatchSelectionRepository(applicationContext),
                     LocalSigningKeyRepository(applicationContext),
+                    originals,
                 )
             }
         }

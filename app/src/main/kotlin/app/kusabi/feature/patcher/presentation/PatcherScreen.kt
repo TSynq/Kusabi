@@ -92,19 +92,24 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose { context.unregisterReceiver(receiver) }
     }
-    val work = state.work?.takeUnless { it.isKeyWork }
-    val uninstallOpen = state.uninstallWarningOpen && state.action == Action.UNINSTALL_ORIGINAL
-    val showTabs = work == null && !uninstallOpen && !patchListOpen
-    LaunchedEffect(uninstallOpen) {
-        if (uninstallOpen) {
+    val work = state.work?.takeUnless {
+        !state.isPatchedReady && (it.isKeyWork || it == PatcherUiState.Work.CHANGING_ORIGINAL_SETTING)
+    }
+    val action = state.action
+    val showNavigation = state.target != null && work == null && !state.isPatchedReady
+    LaunchedEffect(state.isPatchedReady) {
+        if (state.isPatchedReady) {
             settingsOpen = false
             patchListOpen = false
         }
     }
-    val closeUninstall = { viewModel.onIntent(PatcherIntent.CloseUninstallWarning) }
-    BackHandler(enabled = work == null && (uninstallOpen || patchListOpen || settingsOpen)) {
+    val cancelUninstall = { viewModel.onIntent(PatcherIntent.CancelUninstall) }
+    BackHandler(
+        enabled = action == Action.UNINSTALL_ORIGINAL ||
+            (showNavigation && (patchListOpen || settingsOpen)),
+    ) {
         when {
-            uninstallOpen -> closeUninstall()
+            action == Action.UNINSTALL_ORIGINAL -> cancelUninstall()
             patchListOpen -> patchListOpen = false
             else -> settingsOpen = false
         }
@@ -113,7 +118,7 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            if (showTabs) {
+            if (showNavigation && !patchListOpen) {
                 NavigationBar(
                     windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                 ) {
@@ -139,14 +144,24 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
         ) {
             when {
                 work != null -> WorkScreen(state, work)
-                uninstallOpen -> UninstallWarningScreen(
+                action == Action.UNINSTALL_ORIGINAL -> UninstallWarningScreen(
                     onUninstall = {
                         if (viewModel.uiState.value.action == Action.UNINSTALL_ORIGINAL) {
                             context.startActivity(Intent(Intent.ACTION_DELETE, "package:jp.naver.line.android".toUri()))
                         }
                     },
-                    onCancel = closeUninstall,
+                    onCancel = cancelUninstall,
                 )
+                action == Action.ALLOW_INSTALL || action == Action.INSTALL -> ReadyScreen(
+                    state = state,
+                    onInstall = { viewModel.onIntent(PatcherIntent.Install) },
+                    onAllowInstall = {
+                        val packageUri = "package:${context.packageName}".toUri()
+                        context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri))
+                    },
+                    onDiscard = { viewModel.onIntent(PatcherIntent.RequestDiscard) },
+                )
+                state.target == null -> Unit
                 patchListOpen -> PatchListScreen(
                     state,
                     patchListScroll,
@@ -158,6 +173,7 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
                     settingsScroll,
                     onSave = { backupCreator.launch("kusabi-signing-key.keystore") },
                     onRestore = { backupPicker.launch(arrayOf("*/*")) },
+                    onToggleKeepOriginal = { viewModel.onIntent(PatcherIntent.ToggleKeepOriginal) },
                 )
                 else -> HomeScreen(
                     state = state,
@@ -165,13 +181,6 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
                     onOpenPatches = { patchListOpen = true },
                     onPatch = { viewModel.onIntent(PatcherIntent.Patch) },
                     onChooseFile = { filePicker.launch(arrayOf("*/*")) },
-                    onInstall = { viewModel.onIntent(PatcherIntent.Install) },
-                    onAllowInstall = {
-                        val packageUri = "package:${context.packageName}".toUri()
-                        context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri))
-                    },
-                    onUninstall = { viewModel.onIntent(PatcherIntent.OpenUninstallWarning) },
-                    onDiscard = { viewModel.onIntent(PatcherIntent.RequestDiscard) },
                 )
             }
         }
@@ -186,6 +195,16 @@ fun PatcherScreen(viewModel: PatcherViewModel) {
             confirm = R.string.unsupported_version_confirm,
             onConfirm = { viewModel.onIntent(PatcherIntent.ConfirmUnsupportedVersion) },
             onDismiss = { viewModel.onIntent(PatcherIntent.CancelUnsupportedVersion) },
+        )
+    }
+    if (state.showStopKeepingConfirmation) {
+        PatcherDialog(
+            title = R.string.stop_keeping_title,
+            text = stringResource(R.string.stop_keeping_text),
+            confirm = R.string.stop_keeping_confirm,
+            destructive = true,
+            onConfirm = { viewModel.onIntent(PatcherIntent.ConfirmStopKeeping) },
+            onDismiss = { viewModel.onIntent(PatcherIntent.CancelStopKeeping) },
         )
     }
     if (state.showDiscardConfirmation) {

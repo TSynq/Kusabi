@@ -47,10 +47,10 @@ internal fun UninstallWarningScreen(onUninstall: () -> Unit, onCancel: () -> Uni
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                stringResource(R.string.uninstall_other_users),
-                color = colors.onSurfaceVariant,
+                stringResource(R.string.uninstall_backup),
+                color = colors.error,
                 textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.titleMedium,
             )
         }
         Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

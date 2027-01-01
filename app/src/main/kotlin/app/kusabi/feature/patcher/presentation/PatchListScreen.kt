@@ -1,14 +1,19 @@
 package app.kusabi.feature.patcher.presentation
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -25,6 +31,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.kusabi.R
 import app.kusabi.feature.patcher.domain.LinePatch
+
+private val patchRowInset = 8.dp
+private val patchRowGap = 12.dp
+private val patchBoxSize = 26.dp
 
 @Composable
 internal fun PatchListScreen(state: PatcherUiState, scroll: ScrollState, onBack: () -> Unit, onToggle: (LinePatch) -> Unit) {
@@ -39,13 +49,6 @@ internal fun PatchListScreen(state: PatcherUiState, scroll: ScrollState, onBack:
             }
             PatchCount(state)
         }
-        if (!state.canTogglePatches && state.isPatchedReady) {
-            Text(
-                stringResource(R.string.patches_locked),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
         for (patch in LinePatch.entries) {
             val group = when (patch) {
                 LinePatch.HIDE_CHAT_LIST_ADS -> R.string.patch_group_ads
@@ -53,7 +56,15 @@ internal fun PatchListScreen(state: PatcherUiState, scroll: ScrollState, onBack:
                 LinePatch.OPEN_LINKS_IN_BROWSER -> R.string.patch_group_privacy
                 else -> null
             }
-            if (group != null) GroupHeading(group, Modifier.padding(top = 16.dp, bottom = 4.dp))
+            if (group != null) {
+                GroupHeading(group, Modifier.padding(top = 16.dp, bottom = 4.dp))
+            } else {
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = patchRowInset + patchBoxSize + patchRowGap),
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
             PatchRow(patch, patch in state.selectedPatches, state.canTogglePatches) { onToggle(patch) }
         }
     }
@@ -88,23 +99,56 @@ private fun PatchRow(patch: LinePatch, checked: Boolean, enabled: Boolean, onTog
         LinePatch.OPEN_LINKS_IN_BROWSER -> R.string.patch_open_links_in_browser to R.string.patch_open_links_in_browser_note
         LinePatch.STOP_USAGE_TRACKING -> R.string.patch_stop_usage_tracking to R.string.patch_stop_usage_tracking_note
     }
+    CheckboxRow(stringResource(title), checked, enabled, onToggle) {
+        if (note != null) CheckboxNote(stringResource(note))
+    }
+}
+
+@Composable
+internal fun CheckboxRow(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    notes: @Composable () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() })
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = patchRowInset, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(patchRowGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        PatchCheckbox(checked, enabled)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            if (note != null) {
-                Text(
-                    stringResource(note),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            notes()
+        }
+    }
+}
+
+@Composable
+internal fun CheckboxNote(text: String) {
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun PatchCheckbox(checked: Boolean, enabled: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+    val modifier = Modifier.size(patchBoxSize).alpha(if (enabled) 1f else 0.38f)
+    Box(
+        modifier = if (checked) modifier.background(colors.primary, shape)
+        else modifier.border(2.dp, colors.outline, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) {
+            Icon(
+                painterResource(R.drawable.ic_check),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = colors.onPrimary,
+            )
         }
     }
 }
