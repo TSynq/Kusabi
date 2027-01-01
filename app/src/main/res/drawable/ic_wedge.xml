@@ -1,8 +1,11 @@
+<!-- A K whose upper arm is the wedge. Strokes in the fill color round the corners. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="@color/wedge_vermilion"
-        android:pathData="M6.5,2 L17.5,2 L12,17.5 Z" />
     <path android:fillColor="@color/wedge_block"
-        android:pathData="M2,10 L7.7,10 L11,19.3 L11,22 L2,22 Z M22,10 L16.3,10 L13,19.3 L13,22 L22,22 Z" />
+        android:strokeColor="@color/wedge_block" android:strokeWidth="1.6" android:strokeLineJoin="round"
+        android:pathData="M4,3 L8,3 L8,21 L4,21 Z M12.6,14.6 L15.6,11.2 L20.5,21 L15.8,21 Z" />
+    <path android:fillColor="@color/wedge_vermilion"
+        android:strokeColor="@color/wedge_vermilion" android:strokeWidth="1.6" android:strokeLineJoin="round"
+        android:pathData="M10.8,13 L14.6,3 L20.5,3 Z" />
 </vector>

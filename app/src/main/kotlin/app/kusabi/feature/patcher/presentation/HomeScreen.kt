@@ -1,5 +1,6 @@
 package app.kusabi.feature.patcher.presentation
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,11 +70,12 @@ private fun KusabiHeader() {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
+        // The launcher icon's own colors, so the logo is the same in both themes.
+        Image(
             painterResource(R.drawable.ic_wedge),
             contentDescription = null,
-            modifier = Modifier.size(24.dp),
-            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(32.dp)
+                .background(colorResource(R.color.launcher_background), RoundedCornerShape(8.dp)).padding(6.dp),
         )
         Text(
             stringResource(R.string.app_name),
