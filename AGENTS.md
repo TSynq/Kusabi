@@ -31,7 +31,7 @@ Each feature is `app.kusabi.feature.<name>` with three layers:
 
 ## Must stay true
 
-- Uninstalling LINE destroys the user's chats. Never offer it before a complete, installable patched copy exists, and never delete that copy before it is installed.
+- Uninstalling LINE destroys the user's chats. Never offer it before a complete, installable patched copy exists, and never delete that copy before it is installed, unless the user confirms discarding it.
 - All split APKs of one app need the same signature.
 - `signing.keystore` is never overwritten or deleted: without it, patched LINE cannot be updated.
 - No LINE APKs, decompiled LINE code, keys or personal data in git. No `INTERNET` permission.

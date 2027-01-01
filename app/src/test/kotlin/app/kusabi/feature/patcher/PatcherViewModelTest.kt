@@ -10,6 +10,7 @@ import app.kusabi.feature.patcher.domain.UnsupportedPatchVersion
 import app.kusabi.feature.patcher.presentation.PatcherIntent
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Action
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Failure
+import app.kusabi.feature.patcher.presentation.PatcherUiState.Step
 import app.kusabi.feature.patcher.presentation.PatcherUiState.VersionWarning
 import app.kusabi.feature.patcher.presentation.PatcherUiState.Work
 import app.kusabi.feature.patcher.presentation.PatcherViewModel
@@ -20,6 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -35,6 +37,8 @@ class PatcherViewModelTest {
     private var receivedUri: String? = null
     private val createAgreements = mutableListOf<Boolean>()
     private var workOnCreate: Work? = null
+    private var installationGate: CompletableDeferred<Unit>? = null
+    private var discardCalls = 0
 
     private val viewModel: PatcherViewModel by lazy {
         PatcherViewModel(
@@ -63,9 +67,15 @@ class PatcherViewModelTest {
                 }
 
                 override suspend fun install(): Boolean {
+                    installationGate?.await()
                     installed = TargetApp.Modified("1")
                     patched = false
                     return true
+                }
+
+                override suspend fun discard() {
+                    discardCalls++
+                    patched = false
                 }
             },
         )
@@ -83,11 +93,14 @@ class PatcherViewModelTest {
         viewModel.onIntent(PatcherIntent.Refresh)
         assertEquals(Action.PATCH, state.action)
         assertTrue(state.canChooseFile)
+        assertEquals(Step.COPY, state.currentStep)
 
         viewModel.onIntent(PatcherIntent.Patch)
         assertEquals(listOf(false), createAgreements)
         assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
         assertFalse(state.canChooseFile)
+        assertEquals(Step.UNINSTALL, state.currentStep)
+        assertTrue(state.isStepDone(Step.COPY))
 
         // Ignored while the original is installed
         viewModel.onIntent(PatcherIntent.Install)
@@ -96,10 +109,13 @@ class PatcherViewModelTest {
         installed = TargetApp.NotInstalled
         viewModel.onIntent(PatcherIntent.Refresh)
         assertEquals(Action.INSTALL, state.action)
+        assertEquals(Step.INSTALL, state.currentStep)
 
         viewModel.onIntent(PatcherIntent.Install)
         assertEquals(TargetApp.Modified("1"), state.target)
         assertNull(state.action)
+        assertNull(state.currentStep)
+        assertTrue(Step.entries.all(state::isStepDone))
     }
 
     @Test
@@ -168,6 +184,8 @@ class PatcherViewModelTest {
         installed = TargetApp.NotInstalled
         viewModel.onIntent(PatcherIntent.Refresh)
         assertTrue(state.canChooseFile)
+        assertEquals(Step.COPY, state.currentStep)
+        assertTrue(state.isStepDone(Step.UNINSTALL))
 
         viewModel.onIntent(PatcherIntent.PatchFile("content://downloads/line"))
         assertEquals(Action.INSTALL, state.action)
@@ -252,5 +270,82 @@ class PatcherViewModelTest {
         assertNull(receivedUri)
         assertNull(state.action)
         assertFalse(state.canChooseFile)
+    }
+
+    @Test
+    fun `discard needs confirmation and cancelling keeps the copy`() {
+        patched = true
+        installAllowed = false
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(Action.ALLOW_INSTALL, state.action)
+        assertTrue(state.canDiscard)
+
+        viewModel.onIntent(PatcherIntent.ConfirmDiscard)
+        assertEquals(0, discardCalls)
+        viewModel.onIntent(PatcherIntent.RequestDiscard)
+        assertTrue(state.showDiscardConfirmation)
+        assertTrue(patched)
+
+        viewModel.onIntent(PatcherIntent.CancelDiscard)
+        viewModel.onIntent(PatcherIntent.ConfirmDiscard)
+        assertFalse(state.showDiscardConfirmation)
+        assertTrue(state.isPatchedReady)
+        assertEquals(0, discardCalls)
+    }
+
+    @Test
+    fun `confirming discard returns to choosing a source`() {
+        installed = TargetApp.NotInstalled
+        patched = true
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(Action.INSTALL, state.action)
+
+        viewModel.onIntent(PatcherIntent.RequestDiscard)
+        viewModel.onIntent(PatcherIntent.ConfirmDiscard)
+
+        assertEquals(1, discardCalls)
+        assertFalse(state.showDiscardConfirmation)
+        assertFalse(state.isPatchedReady)
+        assertFalse(state.canDiscard)
+        assertNull(state.action)
+        assertTrue(state.canChooseFile)
+        assertEquals(TargetApp.NotInstalled, state.target)
+    }
+
+    @Test
+    fun `discard before uninstall keeps the installed LINE available as a source`() {
+        patched = true
+        viewModel.onIntent(PatcherIntent.Refresh)
+        assertEquals(Action.UNINSTALL_ORIGINAL, state.action)
+
+        viewModel.onIntent(PatcherIntent.RequestDiscard)
+        viewModel.onIntent(PatcherIntent.ConfirmDiscard)
+
+        assertFalse(state.isPatchedReady)
+        assertEquals(TargetApp.Patchable("1"), state.target)
+        assertEquals(Action.PATCH, state.action)
+        assertTrue(state.canChooseFile)
+    }
+
+    @Test
+    fun `discard is ignored while installing a ready copy`() {
+        installed = TargetApp.NotInstalled
+        patched = true
+        val gate = CompletableDeferred<Unit>()
+        installationGate = gate
+        viewModel.onIntent(PatcherIntent.Refresh)
+        viewModel.onIntent(PatcherIntent.Install)
+
+        try {
+            assertEquals(Work.INSTALLING, state.work)
+            assertTrue(state.isPatchedReady)
+            assertFalse(state.canDiscard)
+            viewModel.onIntent(PatcherIntent.RequestDiscard)
+            viewModel.onIntent(PatcherIntent.ConfirmDiscard)
+            assertFalse(state.showDiscardConfirmation)
+            assertEquals(0, discardCalls)
+        } finally {
+            gate.complete(Unit)
+        }
     }
 }

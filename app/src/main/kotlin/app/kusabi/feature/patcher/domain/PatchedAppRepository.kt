@@ -11,7 +11,7 @@ class RejectedPatchFile(val reason: Reason, cause: Throwable? = null) : Exceptio
 
 class UnsupportedPatchVersion(val version: String) : Exception()
 
-/** The patched copy of the app. It is kept until it is installed, because the original must be removed first. */
+/** The patched copy of the app. Keep it until it is installed or the user confirms discarding it. */
 interface PatchedAppRepository {
     suspend fun exists(): Boolean
 
@@ -26,4 +26,6 @@ interface PatchedAppRepository {
 
     /** Installs the patched copy, and deletes it afterwards. False if the user cancelled. */
     suspend fun install(): Boolean
+
+    suspend fun discard()
 }

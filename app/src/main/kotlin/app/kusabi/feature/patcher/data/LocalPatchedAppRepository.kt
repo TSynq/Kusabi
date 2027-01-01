@@ -128,6 +128,22 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
         withContext(Dispatchers.IO) { installCopy() }
     }
 
+    override suspend fun discard() {
+        creation.withLock {
+            withContext<Unit>(Dispatchers.IO) {
+                if (!removeCopy()) throw IOException("Cannot delete $unfinished")
+            }
+        }
+    }
+
+    private fun removeCopy(): Boolean {
+        if (!output.exists()) return true
+        // A killed process can leave the temporary directory behind.
+        unfinished.deleteRecursively()
+        if (!output.renameTo(unfinished)) throw IOException("Cannot move $output")
+        return unfinished.deleteRecursively()
+    }
+
     private suspend fun installCopy(): Boolean {
         val installer = context.packageManager.packageInstaller
         // Left by a killed process. One that cannot be removed must not block installing.
@@ -166,10 +182,7 @@ class LocalPatchedAppRepository(private val context: Context) : PatchedAppReposi
                 session.commit(status.intentSender)
             }
             val installed = awaitInstalled(statuses)
-            if (installed) {
-                if (!output.renameTo(unfinished)) throw IOException("Cannot move $output")
-                unfinished.deleteRecursively()
-            }
+            if (installed) removeCopy()
             installed
         } finally {
             // Fails if the session is already finished.

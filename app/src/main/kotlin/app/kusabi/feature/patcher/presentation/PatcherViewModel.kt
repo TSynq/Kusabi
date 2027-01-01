@@ -27,8 +27,11 @@ data class PatcherUiState(
     val work: Work? = null,
     val error: Failure? = null,
     val versionWarning: VersionWarning? = null,
+    val showDiscardConfirmation: Boolean = false,
 ) {
-    enum class Work { CHECKING_FILE, PATCHING, SIGNING, INSTALLING }
+    enum class Work { CHECKING_FILE, PATCHING, SIGNING, INSTALLING, DISCARDING }
+
+    enum class Step { COPY, UNINSTALL, INSTALL }
 
     data class VersionWarning(val version: String, val fileUri: String? = null)
 
@@ -54,6 +57,23 @@ data class PatcherUiState(
         }
 
     enum class Action { PATCH, ALLOW_INSTALL, UNINSTALL_ORIGINAL, INSTALL }
+
+    val canDiscard: Boolean
+        get() = action == Action.ALLOW_INSTALL || action == Action.UNINSTALL_ORIGINAL || action == Action.INSTALL
+
+    val currentStep: Step?
+        get() = when {
+            target == null || target is TargetApp.Modified -> null
+            !isPatchedReady -> Step.COPY
+            target == TargetApp.NotInstalled -> Step.INSTALL
+            else -> Step.UNINSTALL
+        }
+
+    fun isStepDone(step: Step): Boolean = when (step) {
+        Step.COPY -> isPatchedReady || target is TargetApp.Modified
+        Step.UNINSTALL -> target == TargetApp.NotInstalled || target is TargetApp.Modified
+        Step.INSTALL -> target is TargetApp.Modified
+    }
 }
 
 sealed interface PatcherIntent {
@@ -63,6 +83,9 @@ sealed interface PatcherIntent {
     data object ConfirmUnsupportedVersion : PatcherIntent
     data object CancelUnsupportedVersion : PatcherIntent
     data object Install : PatcherIntent
+    data object RequestDiscard : PatcherIntent
+    data object CancelDiscard : PatcherIntent
+    data object ConfirmDiscard : PatcherIntent
 }
 
 class PatcherViewModel(
@@ -107,8 +130,17 @@ class PatcherViewModel(
                     patchFile(intent.uri)
                 }
             }
-            PatcherIntent.Install -> if (_uiState.value.action == PatcherUiState.Action.INSTALL) {
+            PatcherIntent.Install -> if (_uiState.value.action == PatcherUiState.Action.INSTALL &&
+                !_uiState.value.showDiscardConfirmation
+            ) {
                 work(PatcherUiState.Work.INSTALLING) { patchedApps.install() }
+            }
+            PatcherIntent.RequestDiscard -> if (_uiState.value.canDiscard) {
+                _uiState.update { it.copy(showDiscardConfirmation = true) }
+            }
+            PatcherIntent.CancelDiscard -> _uiState.update { it.copy(showDiscardConfirmation = false) }
+            PatcherIntent.ConfirmDiscard -> if (_uiState.value.let { it.showDiscardConfirmation && it.canDiscard }) {
+                work(PatcherUiState.Work.DISCARDING) { patchedApps.discard() }
             }
         }
     }
@@ -139,13 +171,16 @@ class PatcherViewModel(
                 isPatchedReady || target is TargetApp.Modified ||
                     (it.fileUri == null && target != TargetApp.Unsupported(it.version))
             }
-            state.copy(target = target, isPatchedReady = isPatchedReady, canInstall = canInstall, versionWarning = warning)
+            val refreshed = state.copy(
+                target = target, isPatchedReady = isPatchedReady, canInstall = canInstall, versionWarning = warning,
+            )
+            refreshed.copy(showDiscardConfirmation = refreshed.showDiscardConfirmation && refreshed.canDiscard)
         }
     }
 
     private fun work(first: PatcherUiState.Work, fileUri: String? = null, block: suspend () -> Unit) {
         refreshJob?.cancel()
-        _uiState.update { it.copy(work = first, error = null, versionWarning = null) }
+        _uiState.update { it.copy(work = first, error = null, versionWarning = null, showDiscardConfirmation = false) }
         viewModelScope.launch {
             var warning: PatcherUiState.VersionWarning? = null
             val error = try {
