@@ -7,7 +7,7 @@ import app.morphe.patcher.util.returnEarly
 @Suppress("unused")
 val hideChatListAdsPatch = patch(
     name = "Hide chat list ads",
-    description = "Hides the banner above the chat list. LINE also uses it for its own notices, such as birthdays.",
+    description = "Hides the banner above the chat list and the ads in the friend list next to it. LINE also uses the banner for its own notices, such as birthdays.",
 ) {
     compatibleWith(COMPATIBILITY_LINE)
 
@@ -17,5 +17,7 @@ val hideChatListAdsPatch = patch(
 
         // The caller ignores the result, it only checks that the coroutine is not suspended.
         ShowGoogleAdFingerprint.method.returnEarly(null)
+
+        hideFeedAds("GCS_CHAT_FRIEND")
     }
 }

@@ -17,7 +17,23 @@ import app.kusabi.feature.patcher.domain.RejectedPatchFile
 import app.kusabi.feature.patcher.domain.RejectedPatchFile.Reason
 import app.kusabi.feature.patcher.domain.UnsupportedPatchVersion
 import app.kusabi.patches.line.COMPATIBILITY_LINE
+import app.kusabi.patches.line.ads.hideAlbumAdsPatch
 import app.kusabi.patches.line.ads.hideChatListAdsPatch
+import app.kusabi.patches.line.ads.hideChatRoomAdsPatch
+import app.kusabi.patches.line.ads.hideHomeAdsPatch
+import app.kusabi.patches.line.ads.hideNoteAdsPatch
+import app.kusabi.patches.line.ads.hideOpenChatAdsPatch
+import app.kusabi.patches.line.ads.hidePremiumPromotionsPatch
+import app.kusabi.patches.line.ads.hideWalletAdsPatch
+import app.kusabi.patches.line.privacy.openLinksInBrowserPatch
+import app.kusabi.patches.line.privacy.stopUsageTrackingPatch
+import app.kusabi.patches.line.screen.hideAiButtonsPatch
+import app.kusabi.patches.line.screen.hideAiTalkSuggestionsPatch
+import app.kusabi.patches.line.screen.hideMiniAppTabPatch
+import app.kusabi.patches.line.screen.hideNewsTabPatch
+import app.kusabi.patches.line.screen.hideShoppingTabPatch
+import app.kusabi.patches.line.screen.hideTabLabelsPatch
+import app.kusabi.patches.line.screen.hideWalletTabPatch
 import app.morphe.patcher.Patcher
 import app.morphe.patcher.PatcherConfig
 import app.morphe.patcher.apk.ApkUtils
@@ -38,6 +54,22 @@ private const val PATCH_LIST = "patches.txt"
 
 private fun LinePatch.morphePatch() = when (this) {
     LinePatch.HIDE_CHAT_LIST_ADS -> hideChatListAdsPatch
+    LinePatch.HIDE_HOME_ADS -> hideHomeAdsPatch
+    LinePatch.HIDE_CHAT_ROOM_ADS -> hideChatRoomAdsPatch
+    LinePatch.HIDE_ALBUM_ADS -> hideAlbumAdsPatch
+    LinePatch.HIDE_NOTE_ADS -> hideNoteAdsPatch
+    LinePatch.HIDE_OPENCHAT_ADS -> hideOpenChatAdsPatch
+    LinePatch.HIDE_WALLET_ADS -> hideWalletAdsPatch
+    LinePatch.HIDE_PREMIUM_PROMOTIONS -> hidePremiumPromotionsPatch
+    LinePatch.HIDE_NEWS_TAB -> hideNewsTabPatch
+    LinePatch.HIDE_WALLET_TAB -> hideWalletTabPatch
+    LinePatch.HIDE_SHOPPING_TAB -> hideShoppingTabPatch
+    LinePatch.HIDE_MINI_APP_TAB -> hideMiniAppTabPatch
+    LinePatch.HIDE_TAB_LABELS -> hideTabLabelsPatch
+    LinePatch.HIDE_AI_BUTTONS -> hideAiButtonsPatch
+    LinePatch.HIDE_AI_TALK_SUGGESTIONS -> hideAiTalkSuggestionsPatch
+    LinePatch.OPEN_LINKS_IN_BROWSER -> openLinksInBrowserPatch
+    LinePatch.STOP_USAGE_TRACKING -> stopUsageTrackingPatch
 }
 
 // Shared by all instances, because cancelled work of an old one can still be using the same files.

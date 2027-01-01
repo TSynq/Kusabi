@@ -140,8 +140,38 @@ internal fun PatchesCard(state: PatcherUiState, onToggle: (LinePatch) -> Unit) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionHeading(R.string.patches_title)
             for (patch in LinePatch.entries) {
+                val group = when (patch) {
+                    LinePatch.HIDE_CHAT_LIST_ADS -> R.string.patch_group_ads
+                    LinePatch.HIDE_NEWS_TAB -> R.string.patch_group_screen
+                    LinePatch.OPEN_LINKS_IN_BROWSER -> R.string.patch_group_privacy
+                    else -> null
+                }
+                group?.let {
+                    Text(
+                        stringResource(it),
+                        modifier = Modifier.semantics { heading() },
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
                 val (title, description) = when (patch) {
                     LinePatch.HIDE_CHAT_LIST_ADS -> R.string.patch_chat_list_ads to R.string.patch_chat_list_note
+                    LinePatch.HIDE_HOME_ADS -> R.string.patch_home_ads to R.string.patch_home_ads_note
+                    LinePatch.HIDE_CHAT_ROOM_ADS -> R.string.patch_chat_room_ads to R.string.patch_chat_room_ads_note
+                    LinePatch.HIDE_ALBUM_ADS -> R.string.patch_album_ads to R.string.patch_album_ads_note
+                    LinePatch.HIDE_NOTE_ADS -> R.string.patch_note_ads to R.string.patch_note_ads_note
+                    LinePatch.HIDE_OPENCHAT_ADS -> R.string.patch_openchat_ads to R.string.patch_openchat_ads_note
+                    LinePatch.HIDE_WALLET_ADS -> R.string.patch_wallet_ads to R.string.patch_wallet_ads_note
+                    LinePatch.HIDE_PREMIUM_PROMOTIONS -> R.string.patch_premium_promotions to R.string.patch_premium_promotions_note
+                    LinePatch.HIDE_NEWS_TAB -> R.string.patch_news_tab to R.string.patch_news_tab_note
+                    LinePatch.HIDE_WALLET_TAB -> R.string.patch_wallet_tab to R.string.patch_wallet_tab_note
+                    LinePatch.HIDE_SHOPPING_TAB -> R.string.patch_shopping_tab to R.string.patch_shopping_tab_note
+                    LinePatch.HIDE_MINI_APP_TAB -> R.string.patch_mini_app_tab to R.string.patch_mini_app_tab_note
+                    LinePatch.HIDE_TAB_LABELS -> R.string.patch_tab_labels to R.string.patch_tab_labels_note
+                    LinePatch.HIDE_AI_BUTTONS -> R.string.patch_ai_buttons to R.string.patch_ai_buttons_note
+                    LinePatch.HIDE_AI_TALK_SUGGESTIONS -> R.string.patch_ai_talk_suggestions to R.string.patch_ai_talk_suggestions_note
+                    LinePatch.OPEN_LINKS_IN_BROWSER -> R.string.patch_open_links_in_browser to R.string.patch_open_links_in_browser_note
+                    LinePatch.STOP_USAGE_TRACKING -> R.string.patch_stop_usage_tracking to R.string.patch_stop_usage_tracking_note
                 }
                 val checked = patch in state.selectedPatches
                 Row(

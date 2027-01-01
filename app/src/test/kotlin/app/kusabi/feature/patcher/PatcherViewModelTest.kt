@@ -154,12 +154,13 @@ class PatcherViewModelTest {
     @Test
     fun `the prepared copy shows its own patches and locks selection`() {
         savedSelection = emptySet()
+        copySelection = setOf(HIDE_CHAT_LIST_ADS)
         patched = true
         viewModel.onIntent(PatcherIntent.Refresh)
-        assertEquals(allPatches, state.selectedPatches)
+        assertEquals(copySelection, state.selectedPatches)
         assertFalse(state.canTogglePatches)
         viewModel.onIntent(PatcherIntent.TogglePatch(HIDE_CHAT_LIST_ADS))
-        assertEquals(allPatches, state.selectedPatches)
+        assertEquals(copySelection, state.selectedPatches)
         assertTrue(savedSelection.isEmpty())
 
         viewModel.onIntent(PatcherIntent.RequestDiscard)
