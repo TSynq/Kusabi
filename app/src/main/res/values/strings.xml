@@ -16,6 +16,7 @@
     <string name="patch_group_ads">広告を消す</string>
     <string name="patch_group_screen">画面</string>
     <string name="patch_group_privacy">プライバシー</string>
+    <string name="patch_group_account">アカウント</string>
     <string name="patch_count">%1$d/%2$d個</string>
     <string name="patches_done">%1$d / %2$d個のパッチ</string>
     <string name="percent">%1$d%%</string>
@@ -55,6 +56,8 @@
     <string name="patch_read_without_receipts">既読を付けずに読む</string>
     <string name="patch_keep_unsent_messages">取り消されたメッセージを残す</string>
     <string name="patch_read_without_receipts_note">トークを長押しして「既読にする」を選ぶと既読が付きます</string>
+    <string name="patch_use_microg">Googleアカウントを使えるようにする</string>
+    <string name="patch_use_microg_note">ログインとトークのバックアップ用です。別のアプリ「Morphe MicroG」（8.0以降）を入れて、Googleアカウントを追加してください</string>
     <string name="select_patch_required">パッチを1つ以上選んでください。</string>
     <string name="patch">パッチを当てる</string>
     <string name="patch_file">LINEのファイルを選ぶ</string>

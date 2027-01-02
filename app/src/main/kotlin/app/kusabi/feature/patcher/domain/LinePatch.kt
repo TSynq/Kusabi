@@ -27,6 +27,7 @@ enum class LinePatch(val onByDefault: Boolean = true) {
     STOP_USAGE_TRACKING,
     READ_WITHOUT_RECEIPTS(onByDefault = false),
     KEEP_UNSENT_MESSAGES(onByDefault = false),
+    USE_MICROG(onByDefault = false),
 }
 
 interface PatchSelectionRepository {

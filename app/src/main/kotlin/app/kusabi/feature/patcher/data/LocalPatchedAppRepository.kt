@@ -20,6 +20,7 @@ import app.kusabi.feature.patcher.domain.RejectedPatchFile
 import app.kusabi.feature.patcher.domain.RejectedPatchFile.Reason
 import app.kusabi.feature.patcher.domain.UnsupportedPatchVersion
 import app.kusabi.patches.line.COMPATIBILITY_LINE
+import app.kusabi.patches.line.account.useMicroGPatch
 import app.kusabi.patches.line.ads.hideAlbumAdsPatch
 import app.kusabi.patches.line.ads.hideChatListAdsPatch
 import app.kusabi.patches.line.ads.hideChatRoomAdsPatch
@@ -92,6 +93,7 @@ private fun LinePatch.morphePatch() = when (this) {
     LinePatch.STOP_USAGE_TRACKING -> stopUsageTrackingPatch
     LinePatch.READ_WITHOUT_RECEIPTS -> readWithoutReceiptsPatch
     LinePatch.KEEP_UNSENT_MESSAGES -> keepUnsentMessagesPatch
+    LinePatch.USE_MICROG -> useMicroGPatch
 }
 
 // Shared by all instances, because cancelled work of an old one can still be using the same files.
@@ -183,7 +185,9 @@ class LocalPatchedAppRepository(
             fun report(step: PatchStep) = onProgress(PatchProgress(step, selected.size - remaining.size))
             val patchedBase = patcherFiles.resolveSibling("patched-base.apk")
             try {
-                Patcher(PatcherConfig(input.base, patcherFiles)).use { patcher ->
+                // Without a version, one change to the manifest makes the patcher decode all of LINE's resources.
+                val config = PatcherConfig(input.base, patcherFiles, targetPatcherVersion = "2.0.0")
+                Patcher(config).use { patcher ->
                     patcher += selected
                     patcher().collect { result ->
                         result.exception?.let { throw it }

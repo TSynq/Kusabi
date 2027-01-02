@@ -7,11 +7,12 @@ import app.kusabi.feature.patcher.domain.LinePatch.HIDE_CHAT_LIST_ADS
 import app.kusabi.feature.patcher.domain.LinePatch.KEEP_UNSENT_MESSAGES
 import app.kusabi.feature.patcher.domain.LinePatch.LEGACY_HOME
 import app.kusabi.feature.patcher.domain.LinePatch.READ_WITHOUT_RECEIPTS
+import app.kusabi.feature.patcher.domain.LinePatch.USE_MICROG
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class StoredPatchSelectionTest {
-    private val optInPatches = setOf(LEGACY_HOME, READ_WITHOUT_RECEIPTS, KEEP_UNSENT_MESSAGES)
+    private val optInPatches = setOf(LEGACY_HOME, READ_WITHOUT_RECEIPTS, KEEP_UNSENT_MESSAGES, USE_MICROG)
 
     @Test
     fun `new installs skip opt-in patches`() {

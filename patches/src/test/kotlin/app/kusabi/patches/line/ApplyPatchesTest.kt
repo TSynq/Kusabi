@@ -1,5 +1,6 @@
 package app.kusabi.patches.line
 
+import app.kusabi.patches.line.account.useMicroGPatch
 import app.kusabi.patches.line.ads.hideAlbumAdsPatch
 import app.kusabi.patches.line.ads.hideChatListAdsPatch
 import app.kusabi.patches.line.ads.hideChatRoomAdsPatch
@@ -69,6 +70,7 @@ class ApplyPatchesTest {
         stopUsageTrackingPatch,
         readWithoutReceiptsPatch,
         keepUnsentMessagesPatch,
+        useMicroGPatch,
     )
 
     @Test
@@ -149,6 +151,9 @@ class ApplyPatchesTest {
     @Test
     fun `KEEP_UNSENT_MESSAGES`() = applyPatches(keepUnsentMessagesPatch)
 
+    @Test
+    fun `USE_MICROG`() = applyPatches(useMicroGPatch)
+
     private fun applyPatches(vararg patches: Patch) {
         val path = System.getProperty("lineApk")
         assumeTrue("No -PlineApk", path != null)
@@ -158,7 +163,9 @@ class ApplyPatchesTest {
             val output = directory.resolve("patched-unsigned.apk")
 
             // Validation fails if a fingerprint matches more than one method.
-            val config = PatcherConfig(apk, directory.resolve("patcher-tmp"), validate = true)
+            val config = PatcherConfig(
+                apk, directory.resolve("patcher-tmp"), targetPatcherVersion = "2.0.0", validate = true,
+            )
             Patcher(config).use { patcher ->
                 patcher += patches.toSet()
                 runBlocking { patcher().collect { result -> result.exception?.let { throw it } } }
